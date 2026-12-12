@@ -1,0 +1,90 @@
+//@version=6
+indicator("AMD x IFVG - NY Open V1", overlay = true, max_boxes_count = 500, max_labels_count = 500)
+
+// ─── SETTINGS ───
+nySession        = input.session("0930-1100", "New York Session")
+rangeLength      = input.int(10, "Accumulation Length", minval = 5)
+atrLength        = input.int(14, "ATR Length")
+compression      = input.float(2.5, "Range Compression", step = 0.1)
+maxEfficiency    = input.float(0.35, "Maximum Directional Efficiency", step = 0.05)
+minTouches       = input.int(3, "Minimum Boundary Retests", minval = 2)
+touchTolerance   = input.float(0.15, "Retest Tolerance", step = 0.05)
+showSession      = input.bool(true, "Highlight NY Session")
+showAccumulation = input.bool(true, "Show Accumulation")
+showBreakouts    = input.bool(true, "Show Failed Breakouts")
+showFVG          = input.bool(true, "Show Historical FVGs")
+
+// ─── SESSION ───
+inSession = not na(time(timeframe.period, nySession, "America/New_York"))
+bgcolor(showSession and inSession ? color.new(color.blue, 96) : na)
+
+// ─── ACCUMULATION METRICS ───
+atr        = ta.atr(atrLength)
+rangeHigh  = ta.highest(high[1], rangeLength)
+rangeLow   = ta.lowest(low[1], rangeLength)
+rangeWidth = rangeHigh - rangeLow
+
+movement    = math.sum(math.abs(ta.change(close)), rangeLength)[1]
+netMovement = math.abs(close[1] - close[rangeLength + 1])
+efficiency  = movement > 0 ? netMovement / movement : 0.0
+
+tolerance = rangeWidth * touchTolerance
+
+int upperTouches = 0
+int lowerTouches = 0
+for i = 1 to rangeLength
+    if high[i] >= rangeHigh - tolerance
+        upperTouches += 1
+    if low[i] <= rangeLow + tolerance
+        lowerTouches += 1
+
+isChop = rangeWidth > 0 and rangeWidth <= atr[1] * compression and efficiency <= maxEfficiency and math.max(upperTouches, lowerTouches) >= minTouches
+
+// ─── HISTORICAL RANGE ANNOTATIONS ───
+var float activeHigh      = na
+var float activeLow       = na
+var box   accumulationBox = na
+var bool  rangeActive     = false
+
+// Failed breakouts are only checked against the range that is active at the start of this bar,
+// so old ranges don't keep printing labels forever.
+failedUpper = false
+failedLower = false
+
+if barstate.isconfirmed
+    if rangeActive
+        failedUpper := high > activeHigh and close < activeHigh
+        failedLower := low < activeLow and close > activeLow
+        if not na(accumulationBox)
+            box.set_right(accumulationBox, bar_index)
+        if high > activeHigh or low < activeLow
+            rangeActive := false
+    else if isChop
+        activeHigh  := rangeHigh
+        activeLow   := rangeLow
+        rangeActive := true
+        accumulationBox := na
+        if showAccumulation
+            accumulationBox := box.new(bar_index - rangeLength, activeHigh, bar_index, activeLow,
+                 bgcolor = color.new(color.gray, 88), border_color = color.gray)
+
+// ─── HISTORICAL FAILED BREAKOUTS ───
+if barstate.isconfirmed and inSession and showBreakouts
+    if failedUpper
+        label.new(bar_index, high, "Upper range rejection", style = label.style_label_down,
+             color = color.new(color.orange, 15), textcolor = color.white, size = size.tiny)
+    if failedLower
+        label.new(bar_index, low, "Lower range rejection", style = label.style_label_up,
+             color = color.new(color.orange, 15), textcolor = color.white, size = size.tiny)
+
+// ─── FAIR VALUE GAP ANNOTATIONS ───
+bullFVG = low > high[2]
+bearFVG = high < low[2]
+
+if barstate.isconfirmed and inSession and showFVG
+    if bullFVG
+        box.new(bar_index - 2, low, bar_index, high[2],
+             bgcolor = color.new(color.teal, 85), border_color = color.new(color.teal, 40))
+    if bearFVG
+        box.new(bar_index - 2, low[2], bar_index, high,
+             bgcolor = color.new(color.red, 85), border_color = color.new(color.red, 40))

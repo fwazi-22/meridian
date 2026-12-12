@@ -1,0 +1,261 @@
+<meta charset="utf-8">
+<title>Meridian</title>
+<meta name="claude:search" content="Home page for Meridian, a student-built trading research project. A floating 3D terminal plays live candlesticks in the hero, followed by app cards that open the research terminal and a 3D backtest lab, a session walkthrough, research project cards with real results, skills and contact. Like a fintech product site combined with a developer portfolio.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a product home that doubles as the builder's portfolio
+   IDEA a trading desk at night: one glowing terminal is the product, the desk drawers are the research
+   PICTURE a 3D terminal floating in space, its screen running live candles
+   COLOUR near-black ground, terminal green up, red down, amber accent
+   TYPE Space Grotesk + Inter, JetBrains Mono for prices
+   LAYOUT laptop: title left, terminal right; phone: title, then terminal band */
+:root{color-scheme:dark;--bg:#07090c;--panel:#0e1319;--line:#1c2530;--ink:#e8edf2;--soft:#93a1b0;--up:#22d39b;--dn:#ff5466;--amber:#ffb020}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+.band{padding-block:clamp(36px,5vw,80px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+nav{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.logo{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:20px;color:var(--ink);text-decoration:none}
+.logo i{color:var(--amber);font-style:normal}
+nav .links{display:flex;gap:22px;flex-wrap:wrap}
+nav .links a{color:var(--soft);text-decoration:none}
+nav .links a:hover{color:var(--ink)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:center;min-height:min(84svh,800px)}
+.hero h1{font-size:clamp(42px,5.6vw,72px)}
+.hero p{font-size:18px;color:var(--soft);max-width:30em;margin:18px 0 0}
+.ticker{font-family:"JetBrains Mono",monospace;font-size:14px;color:var(--soft);margin-bottom:18px;white-space:nowrap;overflow:hidden}
+.ticker b{color:var(--up);font-weight:500}
+.ticker em{color:var(--dn);font-style:normal}
+.fig{position:relative;height:min(62svh,540px);min-height:340px}
+#term{position:absolute;inset:0;width:100%;height:100%;display:block}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--panel)}
+.btn.primary{background:var(--amber);color:#111;border-color:var(--amber)}
+.btn:hover{filter:brightness(1.12)}
+h2{font-size:clamp(32px,4vw,48px);margin-bottom:10px}
+.lede{color:var(--soft);max-width:42em;margin:0 0 36px}
+.apps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+.app{display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px;text-decoration:none;color:var(--ink)}
+.app:hover{border-color:var(--amber)}
+.app h3{font-size:24px}
+.app p{margin:0;color:var(--soft)}
+.app .go{margin-top:auto;color:var(--amber);font-weight:600}
+.app svg{width:44px;height:44px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));border-top:1px solid var(--line)}
+.step{padding:24px 24px 24px 0;border-bottom:1px solid var(--line)}
+.step .n{font-family:"JetBrains Mono",monospace;color:var(--amber);font-size:15px}
+.step h3{font-size:22px;margin:8px 0}
+.step p{margin:0;color:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.card h3{font-size:22px}
+.card p{margin:0;color:var(--soft)}
+.kind{font-weight:600;color:var(--amber);font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:10px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.stat b{display:block;font-family:"JetBrains Mono",monospace;font-size:20px;font-weight:500;white-space:nowrap}
+.stat span{font-size:13px;color:var(--soft)}
+.verdict{font-size:14px;font-weight:600;color:var(--up)}
+.verdict.no{color:var(--dn)}
+.about{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:40px}
+.skills{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:24px}
+.skills h3{font-size:19px;margin-bottom:8px}
+.skills ul{margin:0;padding-left:18px;color:var(--soft)}
+.contact{background:linear-gradient(180deg,var(--bg),#10161d)}
+.note{font-size:13px;color:var(--soft);margin-top:14px}
+footer{border-top:1px solid var(--line);color:var(--soft);font-size:14px}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media(max-width:860px){.hero{grid-template-columns:1fr;min-height:auto}.fig{height:360px}.about{grid-template-columns:1fr;gap:20px}}
+</style>
+
+<header class="band" style="padding-bottom:0">
+  <nav class="wrap"><a class="logo" href="#top">Meridian<i>.</i></a>
+    <div class="links"><a href="#apps">Apps</a><a href="desk.html">Desk</a><a href="#projects">Research</a><a href="#about">About</a><a href="#contact">Contact</a></div></nav>
+</header>
+
+<section class="band" id="top">
+  <div class="wrap hero">
+    <div>
+      <div class="ticker">NQ <b>26,474.25 ▲0.4%</b> · GC <em>4,112.6 ▼0.2%</em> · VXN 30.5</div>
+      <h1>A trading research desk, built from scratch.</h1>
+      <p>Meridian is my project to put everything a futures trader needs on one screen, and to test every market idea with data before risking money on it.</p>
+      <div class="btns"><a class="btn primary" href="lab.html">Open the 3D Lab</a><a class="btn" href="https://claude.ai/artifact/PFFqf39M545HSYz8W8jMs4">Open the Terminal</a></div>
+    </div>
+    <div class="fig"><canvas id="term" aria-label="3D trading terminal showing animated candlesticks"></canvas></div>
+  </div>
+</section>
+
+<section class="band" id="apps">
+  <div class="wrap">
+    <h2>The apps</h2>
+    <p class="lede">Three working tools so far. All of them run in the browser for $0.</p>
+    <div class="apps">
+      <a class="app" href="https://claude.ai/artifact/PFFqf39M545HSYz8W8jMs4">
+        <svg viewBox="0 0 44 44" fill="none" stroke="#ffb020" stroke-width="2.4"><rect x="5" y="8" width="34" height="24" rx="2"/><path d="M10 26l7-7 5 4 9-9"/><path d="M16 38h12"/></svg>
+        <h3>Research Terminal</h3>
+        <p>Charts with 30+ indicators, a real Bitcoin options chain and Greeks, a volatility lab, a world macro map and an AI trade-journal layout.</p>
+        <span class="go">Open the Terminal →</span>
+      </a>
+      <a class="app" href="lab.html">
+        <svg viewBox="0 0 44 44" fill="none" stroke="#ffb020" stroke-width="2.4"><path d="M22 5l15 8.5v17L22 39 7 30.5v-17z"/><path d="M7 13.5L22 22l15-8.5M22 22v17"/></svg>
+        <h3>3D Backtest Lab</h3>
+        <p>Price history as a 3D sculpture. Add indicators, pick a strategy, and backtest it on real Apple and Bitcoin data or any stock CSV you load.</p>
+        <span class="go">Open the 3D Lab →</span>
+      </a>
+      <a class="app" href="desk.html">
+        <svg viewBox="0 0 44 44" fill="none" stroke="#ffb020" stroke-width="2.4"><circle cx="22" cy="22" r="15"/><path d="M7 22h30M22 7c-5 5-5 25 0 30M22 7c5 5 5 25 0 30"/></svg>
+        <h3>Desk</h3>
+        <p>A live 3D globe of which markets are open, an automatic "what moved" close note, risk and options calculators, and a blind replay trading game.</p>
+        <span class="go">Open the Desk →</span>
+      </a>
+      <div class="app">
+        <svg viewBox="0 0 44 44" fill="none" stroke="#ffb020" stroke-width="2.4"><path d="M14 12l-8 10 8 10M30 12l8 10-8 10M25 8l-6 28"/></svg>
+        <h3>Trading Toolkit</h3>
+        <p>My TradingView indicator: session highs and lows, multi-timeframe FVGs, CHoCH, estimated absorption and a wickless-candle tester, all within the free plan's limits.</p>
+        <span class="go" style="color:var(--soft)">Pine Script v6 · runs in TradingView</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <h2>How I use it in a session</h2>
+    <p class="lede">Times for a trader in Brisbane, trading the London session on micro Nasdaq futures.</p>
+    <div class="steps">
+      <div class="step"><div class="n">17:30</div><h3>Read the brief</h3><p>News and the calendar turned into a bias, with red events flagged.</p></div>
+      <div class="step"><div class="n">18:00</div><h3>Watch the levels</h3><p>Asia high and low drawn automatically. Alerts fire when one is taken.</p></div>
+      <div class="step"><div class="n">18:15</div><h3>Check the setup</h3><p>Every rule checked before an order: sweep, break of structure, stop size, 2R target.</p></div>
+      <div class="step"><div class="n">21:00</div><h3>Journal it</h3><p>Trades logged and reviewed for process, not outcome.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="projects">
+  <div class="wrap">
+    <h2>Research</h2>
+    <p class="lede">Every result below came from my own code and data. Most ideas failed the test, which is the point of testing them.</p>
+    <div class="grid" id="cards"></div>
+  </div>
+</section>
+
+<section class="band" id="about">
+  <div class="wrap about">
+    <div><h2>About</h2><p class="lede" style="margin:0">High-school student in Brisbane working toward quant trading. I learn by building tools and checking ideas against data.</p></div>
+    <div class="skills">
+      <div><h3>Research</h3><ul><li>Hypothesis tests and t-statistics</li><li>Robustness and multiple-testing checks</li><li>Backtests with realistic costs</li></ul></div>
+      <div><h3>Code</h3><ul><li>Python, pandas, Streamlit</li><li>Pine Script v6</li><li>JavaScript, Three.js, D3</li></ul></div>
+      <div><h3>Markets</h3><ul><li>NQ and gold futures</li><li>Options and volatility basics</li><li>Risk on a funded evaluation</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="band contact" id="contact">
+  <div class="wrap">
+    <h2>Contact</h2>
+    <p class="lede">Open to high-school internships, research projects and student fintech clubs.</p>
+    <div class="btns"><span class="btn">your.email@example.com</span><span class="btn">github.com/yourname</span></div>
+    <p class="note">Sample contact details: replace them before sharing.</p>
+  </div>
+</section>
+
+<footer class="band" style="padding-block:28px"><div class="wrap"><span>Meridian · student project</span><span>Research, not financial advice. Hero prices are simulated.</span></div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const projects = [
+  {kind:"Backtest", t:"Noise-band momentum", d:"A Zarattini-style intraday momentum strategy on NQ futures, tested on three session windows.", s:[["+$1,086","New York, 35 trades"],["1.68","profit factor"]], v:"Promising, sample too small to trust"},
+  {kind:"Study", t:"Wickless candles", d:"Do candles with no wick predict the next move? 147 signals with fixed stops, split by location and prior sweep.", s:[["−0.20R","avg per signal"],["147","signals"]], v:"Rejected: the effect flipped under a robustness check", no:true},
+  {kind:"Study", t:"European-open drift", d:"Re-tested the NY Fed's overnight-drift finding on micro Nasdaq futures, hour by hour over 221 days.", s:[["+5.1 pts","02:00 NY hour"],["t = 1.5","not significant"]], v:"Rejected: consistent with the effect fading", no:true},
+  {kind:"Strategy", t:"Asia sweep → BOS → FVG", d:"My discretionary London setup coded as a TradingView strategy, with stops capped and never widened.", s:[["2","trades so far"],["≤ 40 pts","max stop"]], v:"Needs 100+ trades: Python backtest next"},
+  {kind:"Research tool", t:"Regime Lab", d:"Measures when the return distribution shifts, using a Wasserstein-2 distance plus variance ratio, Hurst and OU half-life.", s:[["W2","shift z-score"],["4","regime metrics"]]},
+  {kind:"Tool", t:"Hour-of-day drift study", d:"Average move, hit rate and t-stat for every hour of the trading day, split by what the US session did.", s:[["24","hours tested"],["2","|t| > 2 (expected ~1 by luck)"]]}
+];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+document.getElementById("cards").innerHTML = projects.map(p => `
+  <article class="card"><div class="kind">${esc(p.kind)}</div><h3>${esc(p.t)}</h3><p>${esc(p.d)}</p>
+  ${p.v ? `<div class="verdict ${p.no ? "no" : ""}">${esc(p.v)}</div>` : ""}
+  <div class="stats">${p.s.map(x => `<div class="stat"><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join("")}</div></article>`).join("");
+
+const canvas = document.getElementById("term");
+if (window.THREE) {
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+  camera.position.set(0, 0.4, 9);
+  const sc = document.createElement("canvas"); sc.width = 1024; sc.height = 600;
+  const g = sc.getContext("2d");
+  const tex = new THREE.CanvasTexture(sc);
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const candles = []; let last = 26400;
+  const push = () => { const o = last, c = o + (rnd() - .48) * 22, h = Math.max(o, c) + rnd() * 9, l = Math.min(o, c) - rnd() * 9; candles.push({o, h, l, c}); last = c; if (candles.length > 48) candles.shift(); };
+  for (let i = 0; i < 48; i++) push();
+  // Bias is calculated from the candles on screen: EMA 9 vs 21, close vs EMA 21, and the 10-candle move.
+  const biasOf = arr => {
+    const c = arr.map(k => k.c), ema = n => { const a = 2 / (n + 1); let v = c[0]; for (const x of c) v = x * a + v * (1 - a); return v; };
+    const f = ema(9), s = ema(21), last = c[c.length - 1], move = last - c[c.length - 11];
+    const score = (f > s ? 1 : -1) + (last > s ? 1 : -1) + (move > 0 ? 1 : -1);
+    const label = score >= 2 ? "Bullish" : score <= -2 ? "Bearish" : "Neutral";
+    return {label, col:score >= 2 ? "#22d39b" : score <= -2 ? "#ff5466" : "#e8edf2",
+      lines:["EMA9 " + (f > s ? ">" : "<") + " 21", (move >= 0 ? "+" : "") + move.toFixed(0) + " pts/10", "Score " + (score > 0 ? "+" : "") + score + " of 3", "Simulated"]};
+  };
+  const drawScreen = live => {
+    g.fillStyle = "#0b1016"; g.fillRect(0, 0, 1024, 600);
+    g.strokeStyle = "#16202a"; g.lineWidth = 1;
+    for (let y = 80; y < 560; y += 60) { g.beginPath(); g.moveTo(30, y); g.lineTo(860, y); g.stroke(); }
+    const all = candles.slice(); all[all.length - 1] = live;
+    const hi = Math.max(...all.map(k => k.h)), lo = Math.min(...all.map(k => k.l));
+    const Y = v => 540 - (v - lo) / (hi - lo) * 440, w = 830 / all.length;
+    all.forEach((k, i) => {
+      const x = 40 + i * w, up = k.c >= k.o;
+      g.strokeStyle = g.fillStyle = up ? "#22d39b" : "#ff5466";
+      g.beginPath(); g.moveTo(x + w / 2, Y(k.h)); g.lineTo(x + w / 2, Y(k.l)); g.stroke();
+      g.fillRect(x + 2, Math.min(Y(k.o), Y(k.c)), w - 4, Math.max(2, Math.abs(Y(k.o) - Y(k.c))));
+    });
+    g.fillStyle = "#e8edf2"; g.font = "600 30px Inter, sans-serif"; g.fillText("MNQ1! · 5m", 40, 50);
+    g.fillStyle = live.c >= candles[0].o ? "#22d39b" : "#ff5466"; g.font = "500 30px monospace"; g.fillText(live.c.toFixed(2), 260, 50);
+    const B = biasOf(all);
+    g.fillStyle = "#ffb020"; g.font = "600 22px Inter, sans-serif"; g.fillText("BIAS", 880, 120);
+    g.fillStyle = B.col; g.font = "700 30px Inter, sans-serif"; g.fillText(B.label, 880, 162);
+    g.fillStyle = "#93a1b0"; g.font = "20px Inter, sans-serif";
+    B.lines.forEach((s, i) => g.fillText(s, 880, 220 + i * 40));
+    tex.needsUpdate = true;
+  };
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({color:0x1a222c, metalness:.6, roughness:.35});
+  const body = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.3, .22), mat);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 3.0), new THREE.MeshBasicMaterial({map:tex}));
+  screen.position.z = .115;
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 1.1, 20), mat); stand.position.y = -2.1;
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(.9, 1, .1, 32), mat); foot.position.y = -2.65;
+  group.add(body, screen, stand, foot); scene.add(group);
+  const panel = (w, h, col, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:.18, side:THREE.DoubleSide})); m.position.set(x, y, z); scene.add(m); return m; };
+  const p1 = panel(1.6, 1, 0x22d39b, -3.6, 1.4, -1), p2 = panel(1.3, .8, 0xffb020, 3.5, -1.2, -.8), p3 = panel(1.1, 1.4, 0xff5466, 3.3, 1.6, -1.6);
+  scene.add(new THREE.AmbientLight(0xffffff, .5));
+  const key = new THREE.DirectionalLight(0xffb020, .9); key.position.set(4, 5, 6); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x22d39b, .6); rim.position.set(-5, -2, -3); scene.add(rim);
+  let mx = 0, my = 0;
+  addEventListener("pointermove", e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
+  const resize = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.position.z = w / h < 1 ? 12 : 9; camera.updateProjectionMatrix(); };
+  const ro = new ResizeObserver(resize); ro.observe(canvas);
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let lastPush = 0;
+  const tick = time => {
+    const t = time * .001, cur = candles[candles.length - 1];
+    if (time - lastPush > 1400) { push(); lastPush = time; }
+    const live = Object.assign({}, cur);
+    live.c = cur.c + Math.sin(t * 3) * 4; live.h = Math.max(live.h, live.c); live.l = Math.min(live.l, live.c);
+    drawScreen(live);
+    group.rotation.y = -.35 + Math.sin(t * .5) * .08 + mx * .4; group.rotation.x = .05 + my * .2; group.position.y = Math.sin(t * .9) * .12 + .3;
+    p1.position.y = 1.4 + Math.sin(t * .7) * .15; p2.position.y = -1.2 + Math.sin(t * .8 + 1) * .15; p3.position.y = 1.6 + Math.sin(t * .6 + 2) * .15;
+    renderer.render(scene, camera);
+    if (!still) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+}
+</script>

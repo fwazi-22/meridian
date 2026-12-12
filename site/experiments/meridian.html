@@ -1,0 +1,206 @@
+<title>Meridian landing page</title>
+<meta name="claude:search" content="A dark landing page for Meridian, a concept AI market terminal for futures traders. The hero shows a floating 3D trading terminal whose screen plays live animated candlesticks, followed by feature sections, a how-it-works strip, a waitlist form and a footer. Looks like a fintech product launch page or Bloomberg-style terminal site.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion, a product launch page
+   IDEA a trading desk at night: one glowing terminal is the product
+   PICTURE a 3D terminal floating in space, its screen running live candles
+   COLOUR near-black ground, terminal green for up, red for down, amber accent
+   TYPE Space Grotesk + Inter, JetBrains Mono for prices only
+   LAYOUT laptop: title left, terminal right and large; phone: title, then terminal band */
+:root{color-scheme:dark;--bg:#07090c;--panel:#0e1319;--line:#1c2530;--ink:#e8edf2;--soft:#93a1b0;--up:#22d39b;--dn:#ff5466;--amber:#ffb020}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+.band{padding-block:clamp(36px,5vw,80px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+nav{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.logo{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:20px;color:var(--ink);text-decoration:none}
+.logo i{color:var(--amber);font-style:normal}
+nav .links{display:flex;gap:22px;flex-wrap:wrap}
+nav .links a{color:var(--soft);text-decoration:none}
+nav .links a:hover{color:var(--ink)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:center;min-height:min(86svh,820px)}
+.hero h1{font-size:clamp(42px,5.6vw,72px)}
+.hero p{font-size:18px;color:var(--soft);max-width:30em;margin:18px 0 0}
+.ticker{font-family:"JetBrains Mono",monospace;font-size:14px;color:var(--soft);margin-bottom:18px;white-space:nowrap;overflow:hidden}
+.ticker b{color:var(--up);font-weight:500}
+.ticker em{color:var(--dn);font-style:normal}
+.fig{position:relative;height:min(64svh,560px);min-height:340px}
+#term{position:absolute;inset:0;width:100%;height:100%;display:block}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--panel);font-size:16px;cursor:pointer}
+.btn.primary{background:var(--amber);color:#111;border-color:var(--amber)}
+.btn:hover{filter:brightness(1.1)}
+h2{font-size:clamp(32px,4vw,48px);margin-bottom:10px}
+.lede{color:var(--soft);max-width:40em;margin:0 0 36px}
+.feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:18px}
+.feat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px}
+.feat h3{font-size:21px;margin:14px 0 8px}
+.feat p{margin:0;color:var(--soft)}
+.feat svg{width:44px;height:44px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:0;border-top:1px solid var(--line)}
+.step{padding:24px 24px 24px 0;border-bottom:1px solid var(--line)}
+.step .n{font-family:"JetBrains Mono",monospace;color:var(--amber);font-size:15px}
+.step h3{font-size:22px;margin:8px 0}
+.step p{margin:0;color:var(--soft)}
+.cta{background:linear-gradient(180deg,var(--bg),#10161d)}
+.cta .box{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center}
+form{display:flex;gap:10px;flex-wrap:wrap}
+input{flex:1 1 220px;padding:13px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:16px}
+.msg{color:var(--up);margin-top:12px;min-height:1.6em}
+footer{border-top:1px solid var(--line);color:var(--soft);font-size:14px}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media(max-width:860px){.hero{grid-template-columns:1fr;min-height:auto}.fig{height:380px}.cta .box{grid-template-columns:1fr}}
+</style>
+
+<header class="band" style="padding-bottom:0">
+  <nav class="wrap"><a class="logo" href="#top">Meridian<i>.</i></a>
+    <div class="links"><a href="#features">Features</a><a href="#how">How it works</a><a href="#waitlist">Waitlist</a></div></nav>
+</header>
+
+<section class="band" id="top">
+  <div class="wrap hero">
+    <div>
+      <div class="ticker">NQ <b>26,474.25 ▲0.4%</b> · GC <em>4,112.6 ▼0.2%</em> · VXN 30.5</div>
+      <h1>Your whole trading day on one screen.</h1>
+      <p>Meridian reads the news, maps session highs and lows, and gives you a daily bias with a clear "too risky to trade" warning, built for futures traders on funded accounts.</p>
+      <div class="btns"><a class="btn primary" href="#waitlist">Join the waitlist</a><a class="btn" href="#features">See features</a></div>
+    </div>
+    <div class="fig"><canvas id="term" aria-label="3D trading terminal showing animated candlesticks"></canvas></div>
+  </div>
+</section>
+
+<section class="band" id="features">
+  <div class="wrap">
+    <h2>What Meridian does</h2>
+    <p class="lede">Four tools that usually live in four tabs.</p>
+    <div class="feats" id="feats"></div>
+  </div>
+</section>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <h2>How a session works</h2>
+    <p class="lede">Times shown for a trader in Brisbane.</p>
+    <div class="steps">
+      <div class="step"><div class="n">17:30</div><h3>Read the brief</h3><p>News and the calendar summarised into a bias for NQ and gold, with red events flagged.</p></div>
+      <div class="step"><div class="n">18:00</div><h3>Watch the levels</h3><p>Asia high and low drawn automatically. Alerts fire when one is taken.</p></div>
+      <div class="step"><div class="n">18:15</div><h3>Check the setup</h3><p>Your checklist scored rule by rule before you place an order.</p></div>
+      <div class="step"><div class="n">21:00</div><h3>Journal it</h3><p>Trades logged with screenshots, and patterns found across weeks.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band cta" id="waitlist">
+  <div class="wrap box">
+    <div><h2>Be first to try it</h2><p class="lede" style="margin:0">Meridian is a concept in development. Join the list to hear when the beta opens.</p></div>
+    <div>
+      <form id="wl"><input id="email" type="email" required placeholder="you@example.com" aria-label="Email"><button class="btn primary" type="submit">Join</button></form>
+      <div class="msg" id="msg" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+
+<footer class="band" style="padding-block:28px"><div class="wrap"><span>Meridian · concept project</span><span>Not financial advice. Market data shown is simulated.</span></div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const icon = p => `<svg viewBox="0 0 44 44" fill="none" stroke="#ffb020" stroke-width="2.4" stroke-linecap="round">${p}</svg>`;
+const feats = [
+  ["AI daily bias", "Headlines and the economic calendar turned into a bullish, bearish or stand-aside call, with the reasons.", '<path d="M6 32l10-10 8 6 14-16"/><path d="M30 12h8v8"/>'],
+  ["Session levels", "Asia, London and New York highs and lows, drawn and updated live, with Brisbane times.", '<path d="M6 12h32M6 22h32M6 32h32" stroke-dasharray="4 4"/><circle cx="30" cy="22" r="4"/>'],
+  ["Risk guard", "Stops you sizing past your drawdown room. Shows the max contracts before every trade.", '<path d="M22 6l14 6v10c0 9-6 14-14 16-8-2-14-7-14-16V12z"/><path d="M16 22l5 5 8-9"/>'],
+  ["Research lab", "Test an idea on a year of data before risking money: win rate, expectancy and losing streaks.", '<path d="M16 6v12L8 34a3 3 0 003 4h22a3 3 0 003-4l-8-16V6"/><path d="M14 6h16"/>']
+];
+document.getElementById("feats").innerHTML = feats.map(f => `<div class="feat">${icon(f[2])}<h3>${f[0]}</h3><p>${f[1]}</p></div>`).join("");
+
+document.getElementById("wl").addEventListener("submit", e => {
+  e.preventDefault();
+  document.getElementById("msg").textContent = "Thanks. This page is a demo, so nothing was stored.";
+});
+
+const canvas = document.getElementById("term");
+if (window.THREE) {
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+  camera.position.set(0, 0.4, 9);
+
+  // Screen texture drawn with 2D canvas
+  const sc = document.createElement("canvas"); sc.width = 1024; sc.height = 600;
+  const g = sc.getContext("2d");
+  const tex = new THREE.CanvasTexture(sc);
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const candles = []; let last = 26400;
+  const push = () => { const o = last, c = o + (rnd() - .48) * 22, h = Math.max(o, c) + rnd() * 9, l = Math.min(o, c) - rnd() * 9; candles.push({o, h, l, c}); last = c; if (candles.length > 48) candles.shift(); };
+  for (let i = 0; i < 48; i++) push();
+  const drawScreen = live => {
+    g.fillStyle = "#0b1016"; g.fillRect(0, 0, 1024, 600);
+    g.strokeStyle = "#16202a"; g.lineWidth = 1;
+    for (let y = 80; y < 560; y += 60) { g.beginPath(); g.moveTo(30, y); g.lineTo(860, y); g.stroke(); }
+    const all = candles.slice(); all[all.length - 1] = live;
+    const hi = Math.max(...all.map(k => k.h)), lo = Math.min(...all.map(k => k.l));
+    const Y = v => 540 - (v - lo) / (hi - lo) * 440, w = 830 / all.length;
+    all.forEach((k, i) => {
+      const x = 40 + i * w, up = k.c >= k.o;
+      g.strokeStyle = g.fillStyle = up ? "#22d39b" : "#ff5466";
+      g.beginPath(); g.moveTo(x + w / 2, Y(k.h)); g.lineTo(x + w / 2, Y(k.l)); g.stroke();
+      g.fillRect(x + 2, Math.min(Y(k.o), Y(k.c)), w - 4, Math.max(2, Math.abs(Y(k.o) - Y(k.c))));
+    });
+    g.fillStyle = "#e8edf2"; g.font = "600 30px Inter, sans-serif"; g.fillText("MNQ1! · 5m", 40, 50);
+    g.fillStyle = live.c >= candles[0].o ? "#22d39b" : "#ff5466"; g.font = "500 30px monospace"; g.fillText(live.c.toFixed(2), 260, 50);
+    g.fillStyle = "#ffb020"; g.font = "600 24px Inter, sans-serif"; g.fillText("BIAS", 890, 120);
+    g.fillStyle = "#e8edf2"; g.font = "700 34px Inter, sans-serif"; g.fillText("Bearish", 890, 165);
+    g.fillStyle = "#93a1b0"; g.font = "22px Inter, sans-serif";
+    ["Asia H 26,689", "Asia L 26,387", "FOMC 05:00", "Risk: high"].forEach((s, i) => g.fillText(s, 890, 230 + i * 44));
+    tex.needsUpdate = true;
+  };
+
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.3, .22), new THREE.MeshStandardMaterial({color:0x1a222c, metalness:.6, roughness:.35}));
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 3.0), new THREE.MeshBasicMaterial({map:tex}));
+  screen.position.z = .115;
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 1.1, 20), body.material);
+  stand.position.y = -2.1;
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(.9, 1, .1, 32), body.material);
+  foot.position.y = -2.65;
+  group.add(body, screen, stand, foot);
+  scene.add(group);
+
+  // floating side panels
+  const panel = (w, h, col, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:.18, side:THREE.DoubleSide})); m.position.set(x, y, z); scene.add(m); return m; };
+  const p1 = panel(1.6, 1, 0x22d39b, -3.6, 1.4, -1), p2 = panel(1.3, .8, 0xffb020, 3.5, -1.2, -.8), p3 = panel(1.1, 1.4, 0xff5466, 3.3, 1.6, -1.6);
+
+  scene.add(new THREE.AmbientLight(0xffffff, .5));
+  const key = new THREE.DirectionalLight(0xffb020, .9); key.position.set(4, 5, 6); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x22d39b, .6); rim.position.set(-5, -2, -3); scene.add(rim);
+
+  let mx = 0, my = 0;
+  addEventListener("pointermove", e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
+  const resize = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.position.z = w / h < 1 ? 12 : 9; camera.updateProjectionMatrix(); };
+  const ro = new ResizeObserver(resize); ro.observe(canvas);
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let lastPush = 0;
+  const tick = time => {
+    const t = time * .001;
+    const cur = candles[candles.length - 1];
+    if (time - lastPush > 1400) { push(); lastPush = time; }
+    const live = Object.assign({}, cur);
+    live.c = cur.c + Math.sin(t * 3) * 4; live.h = Math.max(live.h, live.c); live.l = Math.min(live.l, live.c);
+    drawScreen(live);
+    group.rotation.y = -.35 + Math.sin(t * .5) * .08 + mx * .4;
+    group.rotation.x = .05 + my * .2;
+    group.position.y = Math.sin(t * .9) * .12 + .3;
+    p1.position.y = 1.4 + Math.sin(t * .7) * .15; p2.position.y = -1.2 + Math.sin(t * .8 + 1) * .15; p3.position.y = 1.6 + Math.sin(t * .6 + 2) * .15;
+    renderer.render(scene, camera);
+    if (!still) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+}
+</script>

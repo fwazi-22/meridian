@@ -1,0 +1,240 @@
+// For personal research and education. Backtest only — it does not connect to a broker.
+//@version=6
+strategy("Noise-Band Momentum (session-selectable)", shorttitle = "NB Momentum v2", overlay = true,
+     initial_capital = 50000, default_qty_type = strategy.fixed, default_qty_value = 1,
+     commission_type = strategy.commission.cash_per_contract, commission_value = 0.62, slippage = 1,
+     pyramiding = 0, process_orders_on_close = false)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// RULES (all must be true, checked on candle close; orders fill next candle open)
+//   1. Price above a RISING average (EMA higher than it was N bars ago)
+//   2. 8-candle breakout: close above the highest high of the previous 8 candles
+//   3. Kaufman efficiency ratio > 0.4 (price is moving cleanly, not chopping)
+//   4. Price above the NOISE BAND: the session open ± the average absolute move
+//      from the open at this same time of session over the last 14 sessions
+//      (gap-adjusted with the previous session's close)
+//   5. Inside the trading window (default starts 10 min after the session open)
+// EXITS: close back inside the noise band / below VWAP (trailing), optional ATR
+//        hard stop, and everything is closed at the end of the window.
+// Shorts (optional) mirror the rules.
+// Costs: $0.62 per contract per side + 1 tick slippage (edit in Properties).
+// ═════════════════════════════════════════════════════════════════════════════
+
+// ── ① Trading window ─────────────────────────────────────────────────────────
+gW      = "① Trading window"
+preset  = input.string("London 08:10–13:00 (Brisbane evening)", "Window",
+     options = ["New York 09:40–15:00 (original)", "London 08:10–13:00 (Brisbane evening)", "Tokyo 09:10–15:00 (Brisbane daytime)", "Custom"], group = gW,
+     tooltip = "Times are in each city's own time zone, so daylight saving is handled automatically. The table on the chart shows the window in Brisbane time.")
+cSess   = input.session("0800-1300", "Custom session (open → flat)", group = gW)
+cTz     = input.string("Europe/London", "Custom time zone", group = gW)
+delayM  = input.int(10, "Minutes after the open before entries", minval = 0, maxval = 240, group = gW,
+     tooltip = "10 = the first entry can happen 10 minutes after the open (e.g. 09:40 for a 09:30 New York open).")
+
+// ── ② Entry rules ────────────────────────────────────────────────────────────
+gE      = "② Entry rules"
+dirIn   = input.string("Long only", "Direction", options = ["Long only", "Long & short"], group = gE)
+maLen   = input.int(50, "Average length (EMA)", minval = 2, group = gE)
+slopeN  = input.int(5, "Rising = higher than this many bars ago", minval = 1, group = gE)
+brkN    = input.int(8, "Breakout lookback (candles)", minval = 2, group = gE)
+erN     = input.int(10, "Efficiency ratio length", minval = 2, group = gE)
+erMin   = input.float(0.4, "Efficiency ratio minimum", minval = 0, maxval = 1, step = 0.05, group = gE)
+nzDays  = input.int(14, "Noise band: sessions averaged", minval = 3, maxval = 60, group = gE)
+nzMin   = input.int(10, "Noise band: sessions needed before trading", minval = 1, maxval = 60, group = gE)
+nzMult  = input.float(1.0, "Noise band multiplier", minval = 0.1, step = 0.1, group = gE)
+
+// ── ③ Exits & risk ───────────────────────────────────────────────────────────
+gX      = "③ Exits & risk"
+trailIn = input.string("Band or VWAP (closer one)", "Trailing exit", options = ["Noise band", "VWAP", "Band or VWAP (closer one)"], group = gX)
+stopAtr = input.float(2.0, "Hard stop (× ATR 14, 0 = off)", minval = 0, step = 0.25, group = gX)
+maxTr   = input.int(3, "Max entries per session", minval = 1, maxval = 20, group = gX)
+showTbl = input.bool(true, "Show info table", group = gX)
+showDg  = input.bool(true, "Show rule diagnostics (why no trades?)", group = gX)
+
+// ── Session set-up ───────────────────────────────────────────────────────────
+isNY  = str.contains(preset, "New York")
+isLon = str.contains(preset, "London")
+isTok = str.contains(preset, "Tokyo")
+sess  = isNY ? "0930-1500" : isLon ? "0800-1300" : isTok ? "0900-1500" : cSess
+tz    = isNY ? "America/New_York" : isLon ? "Europe/London" : isTok ? "Asia/Tokyo" : cTz
+
+inS  = not na(time(timeframe.period, sess + ":23456", tz))
+newS = inS and not inS[1]
+endH = int(str.tonumber(str.substring(sess, 5, 7)))
+endM = int(str.tonumber(str.substring(sess, 7, 9)))
+
+var float sOpen     = na
+var int   sStart    = na
+var int   sEnd      = na
+var float prevClose = na
+var float lastClose = na
+var int   entries   = 0
+if newS
+    prevClose := lastClose
+    sOpen     := open
+    sStart    := time
+    sEnd      := timestamp(tz, year(time, tz), month(time, tz), dayofmonth(time, tz), endH, endM)
+    sEnd      := sEnd <= time ? sEnd + 86400000 : sEnd
+    entries   := 0
+mins = inS and not na(sStart) ? int((time - sStart) / 60000) : na
+
+// ── Noise band: average |close / open − 1| at this minute of the session ─────
+type Hist
+    array<float> v
+
+var map<int, Hist> noiseMap = map.new<int, Hist>()
+float sigma = na
+if inS and not na(sOpen) and not na(mins)
+    Hist h = noiseMap.get(mins)
+    if na(h)
+        h := Hist.new(array.new<float>())
+        noiseMap.put(mins, h)
+    if h.v.size() >= nzMin
+        sigma := h.v.avg() * nzMult          // uses past sessions only
+    if barstate.isconfirmed
+        h.v.push(math.abs(close / sOpen - 1))
+        if h.v.size() > nzDays
+            h.v.shift()
+    lastClose := close
+
+refUp = na(prevClose) ? sOpen : math.max(sOpen, prevClose)
+refDn = na(prevClose) ? sOpen : math.min(sOpen, prevClose)
+upper = refUp * (1 + sigma)
+lower = refDn * (1 - sigma)
+
+// ── Indicators ───────────────────────────────────────────────────────────────
+ma      = ta.ema(close, maLen)
+rising  = ma > ma[slopeN]
+falling = ma < ma[slopeN]
+hiPrev  = ta.highest(high, brkN)[1]
+loPrev  = ta.lowest(low, brkN)[1]
+erDen   = math.sum(math.abs(close - close[1]), erN)
+er      = erDen > 0 ? math.abs(close - close[erN]) / erDen : 0.0
+vw      = ta.vwap(hlc3, newS)
+atr     = ta.atr(14)
+
+// ── Signals ──────────────────────────────────────────────────────────────────
+inWin    = inS and not na(mins) and mins >= delayM and time_close < sEnd
+canTrade = inWin and not na(sigma) and entries < maxTr and strategy.position_size == 0
+longSig  = canTrade and close > ma and rising and close > hiPrev and er > erMin and close > upper
+shortSig = canTrade and dirIn == "Long & short" and close < ma and falling and close < loPrev and er > erMin and close < lower
+
+// ── Diagnostics: how often each rule passes inside the window ───────────────
+var int dSess = 0
+var int dWin  = 0
+var int dRdy  = 0
+var int dTrnL = 0
+var int dBrkL = 0
+var int dEr   = 0
+var int dBndL = 0
+var int dAllL = 0
+var int dTrnS = 0
+var int dBrkS = 0
+var int dBndS = 0
+var int dAllS = 0
+if barstate.isconfirmed
+    if newS
+        dSess += 1
+    if inWin
+        dWin += 1
+        if not na(sigma)
+            dRdy += 1
+            dTrnL += close > ma and rising ? 1 : 0
+            dBrkL += close > hiPrev ? 1 : 0
+            dEr   += er > erMin ? 1 : 0
+            dBndL += close > upper ? 1 : 0
+            dAllL += close > ma and rising and close > hiPrev and er > erMin and close > upper ? 1 : 0
+            dTrnS += close < ma and falling ? 1 : 0
+            dBrkS += close < loPrev ? 1 : 0
+            dBndS += close < lower ? 1 : 0
+            dAllS += close < ma and falling and close < loPrev and er > erMin and close < lower ? 1 : 0
+
+if longSig
+    strategy.entry("Long", strategy.long)
+    entries += 1
+    if stopAtr > 0
+        strategy.exit("L stop", "Long", stop = close - stopAtr * atr)
+if shortSig
+    strategy.entry("Short", strategy.short)
+    entries += 1
+    if stopAtr > 0
+        strategy.exit("S stop", "Short", stop = close + stopAtr * atr)
+
+// Trailing exit: close back inside the noise band and/or below VWAP.
+trailL = trailIn == "Noise band" ? upper : trailIn == "VWAP" ? vw : math.max(upper, vw)
+trailS = trailIn == "Noise band" ? lower : trailIn == "VWAP" ? vw : math.min(lower, vw)
+if strategy.position_size > 0 and close < trailL
+    strategy.close("Long", comment = "Trail")
+if strategy.position_size < 0 and close > trailS
+    strategy.close("Short", comment = "Trail")
+
+// Flat by the end of the window.
+if strategy.position_size != 0 and (not inS or time_close >= sEnd)
+    strategy.close_all(comment = "Window end", immediately = true)
+
+// ── Plots ────────────────────────────────────────────────────────────────────
+plot(ma, "Average (EMA)", color = rising ? color.new(#22c55e, 0) : color.new(#94a3b8, 0), linewidth = 2)
+plot(inS ? upper : na, "Upper noise band", color = color.new(#f59e0b, 0), style = plot.style_linebr)
+plot(inS ? lower : na, "Lower noise band", color = color.new(#f59e0b, 0), style = plot.style_linebr)
+plot(inS ? vw : na, "Session VWAP", color = color.new(#60a5fa, 30), style = plot.style_linebr)
+bgcolor(inWin ? color.new(#60a5fa, 95) : na, title = "Trading window")
+
+// ── Info table: window in Brisbane time ──────────────────────────────────────
+brisWin() =>
+    sh = int(str.tonumber(str.substring(sess, 0, 2)))
+    sm = int(str.tonumber(str.substring(sess, 2, 4)))
+    y  = year(timenow, tz)
+    mo = month(timenow, tz)
+    d  = dayofmonth(timenow, tz)
+    t0 = timestamp(tz, y, mo, d, sh, sm) + delayM * 60000
+    t1 = timestamp(tz, y, mo, d, endH, endM)
+    t1 := t1 <= t0 ? t1 + 86400000 : t1
+    str.format_time(t0, "HH:mm", "Australia/Brisbane") + " – " + str.format_time(t1, "HH:mm", "Australia/Brisbane")
+
+pct(int c, int base) => base > 0 ? str.tostring(c) + "  (" + str.tostring(100.0 * c / base, "#.#") + "%)" : str.tostring(c)
+
+var table tb = table.new(position.top_right, 2, 12, bgcolor = color.new(#10131a, 10), border_color = color.new(#2a3242, 0), border_width = 1)
+if showTbl and barstate.islast
+    mc = color.new(#7d8799, 0)
+    tc = color.new(#d5dbe6, 0)
+    table.cell(tb, 0, 0, "Window (Brisbane)", text_color = mc, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 1, 0, brisWin(), text_color = tc, text_size = size.small)
+    table.cell(tb, 0, 1, "Efficiency ratio", text_color = mc, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 1, 1, str.tostring(er, "#.##") + (er > erMin ? "  ✓" : ""), text_color = tc, text_size = size.small)
+    table.cell(tb, 0, 2, "Noise band (± %)", text_color = mc, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 1, 2, na(sigma) ? "collecting history" : str.tostring(sigma * 100, "#.###") + "%", text_color = tc, text_size = size.small)
+    table.cell(tb, 0, 3, "Chart", text_color = mc, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 1, 3, timeframe.in_seconds() > 900 ? "Use 1–15 min" : "OK", text_color = timeframe.in_seconds() > 900 ? color.orange : tc, text_size = size.small)
+    if showDg
+        table.cell(tb, 0, 4, "Sessions seen / bars in window", text_color = mc, text_size = size.small, text_halign = text.align_left)
+        table.cell(tb, 1, 4, str.tostring(dSess) + " / " + str.tostring(dWin), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 5, "Bars with noise band ready", text_color = mc, text_size = size.small, text_halign = text.align_left)
+        table.cell(tb, 1, 5, str.tostring(dRdy), text_color = dRdy == 0 ? color.orange : tc, text_size = size.small)
+        table.cell(tb, 0, 6, "LONG  above rising EMA", text_color = mc, text_size = size.small, text_halign = text.align_left)
+        table.cell(tb, 1, 6, pct(dTrnL, dRdy), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 7, "LONG  8-candle breakout", text_color = mc, text_size = size.small, text_halign = text.align_left)
+        table.cell(tb, 1, 7, pct(dBrkL, dRdy), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 8, "Efficiency ratio > min", text_color = mc, text_size = size.small, text_halign = text.align_left)
+        table.cell(tb, 1, 8, pct(dEr, dRdy), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 9, "LONG  above noise band", text_color = mc, text_size = size.small, text_halign = text.align_left)
+        table.cell(tb, 1, 9, pct(dBndL, dRdy), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 10, "LONG  ALL rules together", text_color = color.new(#22c55e, 0), text_size = size.small, text_halign = text.align_left)
+        table.cell(tb, 1, 10, pct(dAllL, dRdy), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 11, "SHORT ALL rules together", text_color = color.new(#ef4444, 0), text_size = size.small, text_halign = text.align_left)
+        table.cell(tb, 1, 11, pct(dAllS, dRdy) + "  (trend " + str.tostring(dTrnS) + ", brk " + str.tostring(dBrkS) + ", band " + str.tostring(dBndS) + ")", text_color = tc, text_size = size.small)
+
+// Same diagnostics as a label next to the last candle (always visible).
+var label dgLbl = na
+if showDg and barstate.islast
+    label.delete(dgLbl)
+    txt = "NB Momentum v2 diagnostics\n" +
+         "Sessions seen: " + str.tostring(dSess) + "   bars in window: " + str.tostring(dWin) + "\n" +
+         "Bars with noise band ready: " + str.tostring(dRdy) + "\n" +
+         "LONG above rising EMA: " + pct(dTrnL, dRdy) + "\n" +
+         "LONG 8-candle breakout: " + pct(dBrkL, dRdy) + "\n" +
+         "Efficiency ratio > min: " + pct(dEr, dRdy) + "\n" +
+         "LONG above noise band: " + pct(dBndL, dRdy) + "\n" +
+         "LONG all rules: " + pct(dAllL, dRdy) + "\n" +
+         "SHORT all rules: " + pct(dAllS, dRdy) + "\n" +
+         "Noise band now: " + (na(sigma) ? "not ready" : str.tostring(sigma * 100, "#.###") + "%")
+    dgLbl := label.new(bar_index + 2, close, txt, style = label.style_label_left, size = size.normal,
+         color = color.new(#10131a, 0), textcolor = color.white, textalign = text.align_left)

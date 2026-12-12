@@ -1,0 +1,163 @@
+<title>Quant research portfolio</title>
+<meta name="claude:search" content="A personal portfolio site for a student quant researcher, opening with a slowly rippling 3D wireframe surface like a volatility surface. Below it are project cards for a trading terminal, a TradingView toolkit and three backtest studies with their real results, plus a skills section and contact. Similar to a developer portfolio or a research CV page.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, a student's work shown to universities and recruiters
+   IDEA a research notebook: each project is a finding with its numbers
+   PICTURE a 3D wireframe volatility-style surface rippling behind the name
+   COLOUR ice ground, deep ink, one hot pink accent; night = ink ground
+   TYPE Space Grotesk + Inter
+   LAYOUT laptop: surface full-bleed with name bottom-left; phone: surface band then name */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);--soft:light-dark(#3d5a66,#9fc3cf);--panel:light-dark(#ffffff,#0b2f3d);--line:light-dark(#b9d9e4,#174555);--pink:#ff2e7e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+.band{padding-block:clamp(36px,5vw,72px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+nav{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;position:relative;z-index:2}
+nav a{color:var(--ink);text-decoration:none;font-weight:600}
+nav .links{display:flex;gap:20px;flex-wrap:wrap}
+.hero{position:relative;min-height:min(92svh,860px);display:grid;grid-template-rows:auto 1fr auto}
+#scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hero .name{position:relative;z-index:2;align-self:end;max-width:640px;padding-bottom:12px}
+.hero h1{font-size:clamp(44px,7vw,84px);font-weight:700}
+.hero p{font-size:18px;color:var(--soft);max-width:34em;margin:16px 0 0}
+.hero .tag{color:var(--pink);font-weight:600;margin-bottom:12px}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.btn{display:inline-block;padding:12px 20px;border-radius:999px;font-weight:600;text-decoration:none;border:2px solid var(--ink);color:var(--ink)}
+.btn.primary{background:var(--ink);color:var(--bg)}
+.btn:hover{border-color:var(--pink)}
+h2{font-size:clamp(32px,4vw,46px);margin-bottom:8px}
+.lede{color:var(--soft);max-width:40em;margin:0 0 32px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.card h3{font-size:24px}
+.card p{margin:0;color:var(--soft)}
+.kind{font-weight:600;color:var(--pink);font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:10px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.stat b{display:block;font-family:"Space Grotesk",sans-serif;font-size:24px;white-space:nowrap}
+.stat span{font-size:13px;color:var(--soft)}
+.verdict{font-size:14px;font-weight:600}
+.verdict.no{color:var(--pink)}
+.skills{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:28px}
+.skills h3{font-size:20px;margin-bottom:8px}
+.skills ul{margin:0;padding-left:18px;color:var(--soft)}
+.contact{background:var(--ink);color:var(--bg)}
+.contact h2{color:var(--bg)}
+.contact p{color:color-mix(in srgb,var(--bg) 75%,transparent);max-width:36em}
+.contact .btn{border-color:var(--bg);color:var(--bg)}
+footer{font-size:14px;color:var(--soft)}
+.note{font-size:13px;color:var(--soft);margin-top:12px}
+@media(max-width:600px){.hero{min-height:auto}#scene{position:relative;height:300px;grid-row:2}.hero .name{grid-row:3}}
+@media(prefers-reduced-motion:reduce){.btn{transition:none}}
+</style>
+
+<header class="band hero" id="top">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <nav class="wrap" style="width:100%">
+    <a href="#top">Your Name</a>
+    <div class="links"><a href="#projects">Projects</a><a href="#skills">Skills</a><a href="#contact">Contact</a></div>
+  </nav>
+  <div></div>
+  <div class="wrap" style="width:100%">
+    <div class="name">
+      <div class="tag">Student · Brisbane · aspiring quant trader</div>
+      <h1>Your Name</h1>
+      <p>I build trading tools and test market ideas with data. Most ideas fail the test. Finding out which ones, and why, is the part I enjoy.</p>
+      <div class="btns"><a class="btn primary" href="#projects">See the research</a><a class="btn" href="#contact">Get in touch</a></div>
+    </div>
+  </div>
+</header>
+
+<section class="band" id="projects">
+  <div class="wrap">
+    <h2>Projects</h2>
+    <p class="lede">Every result below came from my own code and data. Small samples are labelled as small.</p>
+    <div class="grid" id="cards"></div>
+  </div>
+</section>
+
+<section class="band" id="skills">
+  <div class="wrap skills">
+    <div><h3>Research</h3><ul><li>Hypothesis testing, t-statistics</li><li>Robustness checks and multiple-testing traps</li><li>Backtesting with realistic costs</li></ul></div>
+    <div><h3>Code</h3><ul><li>Python (pandas, Streamlit)</li><li>Pine Script v6 (indicators and strategies)</li><li>HTML, CSS, JavaScript, Three.js</li></ul></div>
+    <div><h3>Markets</h3><ul><li>Index and gold futures (NQ, GC)</li><li>Market microstructure basics</li><li>Risk management on a funded evaluation</li></ul></div>
+  </div>
+</section>
+
+<section class="band contact" id="contact">
+  <div class="wrap">
+    <h2>Contact</h2>
+    <p>Open to high-school internships, research projects and student fintech clubs.</p>
+    <div class="btns"><a class="btn" href="#contact">your.email@example.com</a><a class="btn" href="#contact">GitHub</a></div>
+    <p class="note">Sample name and links: replace them before sharing.</p>
+  </div>
+</section>
+
+<footer class="band"><div class="wrap">Built with Three.js. Results are research, not financial advice.</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const projects = [
+  {kind:"Product", t:"Meridian terminal", d:"An AI market terminal concept for futures traders: news, session levels and a daily bias in one screen.", s:[["Prototype","stage"],["NQ · GC","markets"]]},
+  {kind:"Tooling", t:"Trading Toolkit (Pine v6)", d:"Session highs and lows, multi-timeframe fair value gaps, change of character and estimated absorption, rebuilt to fit TradingView's free-plan compute limit.", s:[["~600","lines"],["5","tools in one"]]},
+  {kind:"Backtest", t:"Noise-band momentum", d:"A Zarattini-style intraday momentum strategy, tested on three session windows of NQ futures.", s:[["+$1,086","New York, 35 trades"],["1.68","profit factor"]], v:"Promising, sample too small to trust", no:false},
+  {kind:"Study", t:"Wickless candles", d:"Do candles with no wick predict the next move? 147 signals, tested with fixed stops and split by location and prior sweep.", s:[["−0.20R","avg per signal"],["147","signals"]], v:"Rejected: effect flipped under a robustness check", no:true},
+  {kind:"Study", t:"European-open drift", d:"Re-tested the NY Fed's overnight-drift finding on micro Nasdaq futures, hour by hour over 221 days.", s:[["+5.1 pts","02:00 NY hour"],["t = 1.5","not significant"]], v:"Rejected: consistent with the effect fading", no:true},
+  {kind:"Research tool", t:"Regime Lab", d:"Measures when the market's return distribution shifts, using a Wasserstein-2 distance plus variance ratio, Hurst and OU half-life.", s:[["W2","shift z-score"],["4","regime metrics"]]}
+];
+document.getElementById("cards").innerHTML = projects.map(p => `
+  <article class="card">
+    <div class="kind">${p.kind}</div>
+    <h3>${p.t}</h3>
+    <p>${p.d}</p>
+    ${p.v ? `<div class="verdict ${p.no ? "no" : ""}">${p.v}</div>` : ""}
+    <div class="stats">${p.s.map(x => `<div class="stat"><b>${x[0]}</b><span>${x[1]}</span></div>`).join("")}</div>
+  </article>`).join("");
+
+const canvas = document.getElementById("scene");
+if (window.THREE) {
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+  camera.position.set(0, 7, 13);
+  camera.lookAt(0, 0, 0);
+  const N = 60, size = 18;
+  const geo = new THREE.PlaneGeometry(size, size * 0.7, N, Math.round(N * 0.7));
+  geo.rotateX(-Math.PI / 2);
+  const base = geo.attributes.position.array.slice();
+  const mat = new THREE.MeshBasicMaterial({wireframe:true, transparent:true, opacity:0.55});
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(3, -1, 0);
+  scene.add(mesh);
+  const dotGeo = new THREE.SphereGeometry(0.12, 12, 12);
+  const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({color:0xff2e7e}));
+  scene.add(dot);
+  const inkColor = () => getComputedStyle(document.body).color;
+  let frame = 0, mx = 0, my = 0;
+  addEventListener("pointermove", e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
+  const resize = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  const ro = new ResizeObserver(resize); ro.observe(canvas);
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const surf = (x, z, t) => 1.1 * Math.sin(x * .45 + t) * Math.cos(z * .5 - t * .7) + .5 * Math.exp(-(x * x + z * z) / 18) * 3 - .02 * x * x;
+  const tick = time => {
+    const t = still ? 1 : time * 0.0004;
+    if (frame++ % 60 === 0) mat.color.set(inkColor());
+    const p = geo.attributes.position.array;
+    for (let i = 0; i < p.length; i += 3) p[i + 1] = surf(base[i], base[i + 2], t);
+    geo.attributes.position.needsUpdate = true;
+    const dx = Math.sin(t * 1.3) * 5, dz = Math.cos(t) * 3;
+    dot.position.set(dx + 3, surf(dx, dz, t) - 1 + .15, dz);
+    camera.position.x = mx * 2; camera.position.y = 7 - my * 1.5; camera.lookAt(1.5, 0, 0);
+    renderer.render(scene, camera);
+    if (!still) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+}
+</script>

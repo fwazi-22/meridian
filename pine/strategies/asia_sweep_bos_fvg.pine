@@ -1,0 +1,287 @@
+//@version=5
+// Asia sweep -> 1m BOS -> FVG entry. Built for MNQ1! on the 1-MINUTE chart.
+// For personal research and backtesting. It does not place real orders.
+//
+// Rules implemented:
+//  1. 5m candle trades through the Asia high/low and CLOSES back inside the range.
+//  2. 1m BOS the other way (1m close beyond the latest 1m swing high/low).
+//  3. Limit entry inside the 1m FVG left by that move.
+//  4. Stop just beyond the sweep wick. If stop distance > max (40 pts) the setup is SKIPPED (never widened).
+//  5. Target = RR x risk (default 2R).
+//  6. 1 contract, max 1 trade per cycle (cycle resets when the next Asia session starts).
+//  7. Entries only inside the trading window; everything is flattened at the window end and at news blackout start.
+strategy("Asia Sweep > 1m BOS > FVG (MNQ)",
+     overlay = true,
+     initial_capital = 50000,
+     default_qty_type = strategy.fixed,
+     default_qty_value = 1,
+     commission_type = strategy.commission.cash_per_contract,
+     commission_value = 0.62,
+     slippage = 1,
+     pyramiding = 0,
+     max_labels_count = 500)
+
+// ------------------------------------------------------------------ inputs
+grpS = "Sessions"
+asiaSess = input.session("0900-1500", "Asia session", group = grpS)
+asiaTz   = input.string("Asia/Tokyo", "Asia session timezone", group = grpS)
+winSess  = input.session("1800-0300", "Trading window (entries; flat at end)", group = grpS)
+winTz    = input.string("Australia/Brisbane", "Trading window / news timezone", group = grpS)
+useNews  = input.bool(true, "Use news blackout (flatten + no entries)", group = grpS)
+newsSess = input.session("0430-0600", "News blackout window (edit per day)", group = grpS,
+     tooltip = "Brisbane time. Default covers FOMC 05:00 + press conference 05:30, with 30 min either side.")
+
+grpR = "Risk and entry"
+maxStop   = input.float(40.0, "Max stop (points) - setup skipped if larger", minval = 1, group = grpR)
+rr        = input.float(2.0, "Reward : risk", minval = 1, step = 0.25, group = grpR)
+entryMode = input.string("Near edge", "Entry in FVG", options = ["Near edge", "50%", "Far edge"], group = grpR)
+pivLen    = input.int(2, "1m swing pivot length", minval = 1, group = grpR)
+bosLook   = input.int(30, "BOS: pivot may be this many 1m bars before the sweep candle", minval = 0, group = grpR)
+fvgMin    = input.float(1.0, "Min FVG size (points)", minval = 0, group = grpR)
+expiry    = input.int(30, "Cancel unfilled limit after (1m bars)", minval = 1, group = grpR)
+maxLoss   = input.float(2000.0, "Account max loss in $ (edit to yours) - stop trading below", minval = 1, group = grpR)
+
+if barstate.isfirst and timeframe.period != "1"
+    runtime.error("Run this strategy on the 1-minute chart (MNQ1!).")
+
+// ------------------------------------------------------------------ time windows
+inAsia   = not na(time(timeframe.period, asiaSess, asiaTz))
+inWin    = not na(time(timeframe.period, winSess, winTz))
+inNews   = useNews and not na(time(timeframe.period, newsSess, winTz))
+canTrade = inWin and not inNews
+newAsia  = inAsia and not inAsia[1]
+asiaEnd  = (not inAsia) and inAsia[1]
+winEnd   = (not inWin) and inWin[1]
+newsOn   = inNews and not inNews[1]
+equityOK = strategy.equity > strategy.initial_capital - maxLoss
+
+// ------------------------------------------------------------------ Asia high / low
+var float curH  = na
+var float curL  = na
+var float asiaH = na
+var float asiaL = na
+
+if newAsia
+    curH := high
+    curL := low
+else if inAsia
+    curH := math.max(curH, high)
+    curL := math.min(curL, low)
+
+if asiaEnd
+    asiaH := curH
+    asiaL := curL
+if newAsia
+    asiaH := na
+    asiaL := na
+
+levelsOK = not na(asiaH) and not na(asiaL)
+
+// ------------------------------------------------------------------ last completed 5m candle (no repaint)
+[h5, l5, c5] = request.security(syminfo.tickerid, "5", [high[1], low[1], close[1]], lookahead = barmerge.lookahead_on)
+new5 = ta.change(time("5")) != 0
+
+sweepHigh = new5 and levelsOK and h5 > asiaH and c5 < asiaH and c5 > asiaL
+sweepLow  = new5 and levelsOK and l5 < asiaL and c5 > asiaL and c5 < asiaH
+
+// ------------------------------------------------------------------ 1m structure + FVG
+pl = ta.pivotlow(low, pivLen, pivLen)
+ph = ta.pivothigh(high, pivLen, pivLen)
+var float lastPL = na
+var int lastPLbar = na
+var float lastPH = na
+var int lastPHbar = na
+if not na(pl)
+    lastPL := pl
+    lastPLbar := bar_index - pivLen
+if not na(ph)
+    lastPH := ph
+    lastPHbar := bar_index - pivLen
+
+bearFvg = high < low[2] and (low[2] - high) >= fvgMin
+bullFvg = low > high[2] and (low - high[2]) >= fvgMin
+
+// ------------------------------------------------------------------ state
+var int   dir = 0          // -1 = short setup armed (Asia high swept), 1 = long setup armed (Asia low swept)
+var float sweepExt = na
+var int   armBar = na
+var bool  bosDone = false
+var int   bosBar = na
+var float fvgTop = na
+var float fvgBot = na
+var int   fvgBar = na
+var int   lastFvgChecked = na
+var bool  orderPlaced = false
+var int   orderBar = na
+var float ePx = na
+var float sPx = na
+var float tPx = na
+var bool  tradedCycle = false
+var int   lastTc = 0
+
+var int cSweep = 0
+var int cBos = 0
+var int cWide = 0
+var int cBad = 0
+var int cOrd = 0
+var int cExp = 0
+var int cFill = 0
+
+// new cycle each Asia session
+if newAsia
+    tradedCycle := false
+    dir := 0
+    bosDone := false
+    orderPlaced := false
+
+// flatten at window end / news start
+if winEnd or newsOn
+    strategy.close_all(comment = "Flat")
+    strategy.cancel_all()
+    orderPlaced := false
+    dir := 0
+    bosDone := false
+
+// detect a fill (entry may fill and exit on the same bar, so count trades)
+tc = strategy.opentrades + strategy.closedtrades
+if tc > lastTc
+    tradedCycle := true
+    orderPlaced := false
+    dir := 0
+    bosDone := false
+    cFill += 1
+lastTc := tc
+
+// a later 5m close beyond the level = breakout, setup dead
+if new5 and not orderPlaced
+    if dir == -1 and c5 > asiaH
+        dir := 0
+        bosDone := false
+    if dir == 1 and c5 < asiaL
+        dir := 0
+        bosDone := false
+
+// ------------------------------------------------------------------ 1) arm on a valid 5m sweep
+armNow = new5 and canTrade and not tradedCycle and strategy.position_size == 0 and not orderPlaced and equityOK and levelsOK
+if armNow and sweepHigh
+    dir := -1
+    sweepExt := h5
+    armBar := bar_index
+    bosDone := false
+    fvgTop := na
+    fvgBot := na
+    fvgBar := na
+    lastFvgChecked := na
+    cSweep += 1
+else if armNow and sweepLow
+    dir := 1
+    sweepExt := l5
+    armBar := bar_index
+    bosDone := false
+    fvgTop := na
+    fvgBot := na
+    fvgBar := na
+    lastFvgChecked := na
+    cSweep += 1
+
+// the sweep wick extreme keeps extending until an order is placed
+if dir == -1 and not orderPlaced
+    sweepExt := math.max(sweepExt, high)
+if dir == 1 and not orderPlaced
+    sweepExt := math.min(sweepExt, low)
+
+// ------------------------------------------------------------------ 2) 1m BOS the other way
+if dir == -1 and not bosDone and not na(lastPL) and bar_index >= armBar and lastPLbar >= armBar - 5 - bosLook and close < lastPL
+    bosDone := true
+    bosBar := bar_index
+    cBos += 1
+if dir == 1 and not bosDone and not na(lastPH) and bar_index >= armBar and lastPHbar >= armBar - 5 - bosLook and close > lastPH
+    bosDone := true
+    bosBar := bar_index
+    cBos += 1
+
+// ------------------------------------------------------------------ 3) FVG formed while armed
+if dir == -1 and not orderPlaced and bearFvg
+    fvgTop := low[2]
+    fvgBot := high
+    fvgBar := bar_index - 1
+if dir == 1 and not orderPlaced and bullFvg
+    fvgTop := low
+    fvgBot := high[2]
+    fvgBar := bar_index - 1
+
+// ------------------------------------------------------------------ 4) place the limit order (or skip)
+readyToOrder = dir != 0 and bosDone and not orderPlaced and not na(fvgBar) and fvgBar >= bosBar - 2 and (na(lastFvgChecked) or fvgBar != lastFvgChecked) and canTrade and not tradedCycle and strategy.position_size == 0 and equityOK
+if readyToOrder
+    lastFvgChecked := fvgBar
+    float px = na
+    if entryMode == "Near edge"
+        px := dir == -1 ? fvgBot : fvgTop
+    else if entryMode == "50%"
+        px := (fvgTop + fvgBot) / 2
+    else
+        px := dir == -1 ? fvgTop : fvgBot
+    px := math.round_to_mintick(px)
+
+    float stopPx = sweepExt - dir * syminfo.mintick   // just beyond the wick
+    float risk = math.abs(stopPx - px)
+    bool sideOK = dir == -1 ? px < stopPx : px > stopPx
+
+    if not sideOK or risk < 2 * syminfo.mintick
+        cBad += 1
+    else if risk > maxStop
+        cWide += 1   // skipped: stop would be wider than the max. Never widened.
+    else
+        float tgtPx = math.round_to_mintick(px + dir * rr * risk)
+        string eid = dir == -1 ? "Short" : "Long"
+        strategy.entry(eid, dir == -1 ? strategy.short : strategy.long, limit = px)
+        strategy.exit("Exit", from_entry = eid, stop = stopPx, limit = tgtPx)
+        orderPlaced := true
+        orderBar := bar_index
+        ePx := px
+        sPx := stopPx
+        tPx := tgtPx
+        cOrd += 1
+
+// ------------------------------------------------------------------ manage an unfilled order
+if orderPlaced and strategy.position_size == 0
+    bool dead = bar_index - orderBar > expiry or not canTrade
+    if dir == -1
+        dead := dead or high > sPx or low <= tPx
+    else if dir == 1
+        dead := dead or low < sPx or high >= tPx
+    if dead
+        strategy.cancel_all()
+        orderPlaced := false
+        dir := 0
+        bosDone := false
+        cExp += 1
+
+// ------------------------------------------------------------------ visuals
+plot(asiaH, "Asia H", color = color.orange, style = plot.style_linebr)
+plot(asiaL, "Asia L", color = color.teal, style = plot.style_linebr)
+active = orderPlaced or strategy.position_size != 0
+plot(active ? ePx : na, "Entry", color = color.blue, style = plot.style_linebr)
+plot(active ? sPx : na, "Stop", color = color.red, style = plot.style_linebr)
+plot(active ? tPx : na, "Target", color = color.green, style = plot.style_linebr)
+plotshape(sweepHigh, "Sweep of Asia H", shape.triangledown, location.abovebar, color.orange, size = size.tiny)
+plotshape(sweepLow, "Sweep of Asia L", shape.triangleup, location.belowbar, color.teal, size = size.tiny)
+bgcolor(canTrade ? color.new(color.blue, 94) : na)
+
+// counters, so you can see how many setups the rules really produce
+var table tb = table.new(position.top_right, 2, 7, bgcolor = color.new(color.black, 20), frame_color = color.gray, frame_width = 1)
+if barstate.islast
+    table.cell(tb, 0, 0, "Armed sweeps", text_color = color.white, text_size = size.small)
+    table.cell(tb, 1, 0, str.tostring(cSweep), text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 1, "BOS confirmed", text_color = color.white, text_size = size.small)
+    table.cell(tb, 1, 1, str.tostring(cBos), text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 2, "Skipped: stop > max", text_color = color.white, text_size = size.small)
+    table.cell(tb, 1, 2, str.tostring(cWide), text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 3, "Skipped: bad geometry", text_color = color.white, text_size = size.small)
+    table.cell(tb, 1, 3, str.tostring(cBad), text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 4, "Limit orders placed", text_color = color.white, text_size = size.small)
+    table.cell(tb, 1, 4, str.tostring(cOrd), text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 5, "Expired / invalidated", text_color = color.white, text_size = size.small)
+    table.cell(tb, 1, 5, str.tostring(cExp), text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 6, "Filled trades", text_color = color.white, text_size = size.small)
+    table.cell(tb, 1, 6, str.tostring(cFill), text_color = color.white, text_size = size.small)

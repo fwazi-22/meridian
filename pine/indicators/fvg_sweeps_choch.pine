@@ -1,0 +1,313 @@
+// For personal research and education. It does not place orders.
+//@version=6
+indicator("FVG + Liquidity Sweeps + CHoCH", shorttitle = "FVG/Sweep/CHoCH", overlay = true,
+     max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 1. Fair value gaps on any mix of Daily / 1h / 15m / 5m / 1m.
+//    An FVG is drawn only after its third candle has CLOSED on that timeframe,
+//    so it does not repaint. A higher-timeframe FVG can be shown on a lower
+//    chart (e.g. 1h FVGs on a 1m chart), but not the other way round.
+// 2. Liquidity sweeps (strict): price wicks a meaningful amount beyond an
+//    established swing high/low or previous day high/low, closes back inside
+//    with a strong rejection, and the next candles confirm it.
+//    Red circle above = highs swept (bearish).
+//    Green circle below = lows swept (bullish).
+// 3. CHoCH (change of character): the first break of structure against the
+//    current trend, confirmed by a candle close. BOS can be shown too.
+// Signals are confirmed at bar close, so they will not disappear afterwards.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Inputs ───────────────────────────────────────────────────────────────────
+gF      = "Fair value gaps (tick the timeframes to show)"
+showD   = input.bool(false, "Daily",  group = gF, inline = "tf1")
+show60  = input.bool(true,  "1 hour", group = gF, inline = "tf1")
+show15  = input.bool(true,  "15 min", group = gF, inline = "tf1")
+show5   = input.bool(false, "5 min",  group = gF, inline = "tf2")
+show1   = input.bool(false, "1 min",  group = gF, inline = "tf2")
+bullCol = input.color(color.new(#22c55e, 82), "Bullish FVG", group = gF, inline = "c")
+bearCol = input.color(color.new(#ef4444, 82), "Bearish FVG", group = gF, inline = "c")
+minTk   = input.int(4, "Minimum gap size (ticks)", minval = 0, group = gF,
+     tooltip = "Ignores tiny gaps. NQ/MNQ: 4 ticks = 1 point.")
+keepN   = input.int(8, "FVGs kept per timeframe", minval = 1, maxval = 80, group = gF)
+onFill  = input.string("Fade", "When an FVG is completely filled", options = ["Fade", "Delete", "Keep"], group = gF)
+
+gS      = "Liquidity sweeps (all filters must pass)"
+showSw  = input.bool(true, "Show sweeps", group = gS)
+swLen   = input.int(8, "Swing strength (bars each side)", minval = 2, maxval = 50, group = gS,
+     tooltip = "A swing high needs this many lower highs on EACH side. Bigger = only major highs/lows.")
+swMax   = input.int(30, "Levels remembered (each side)", minval = 1, maxval = 200, group = gS)
+useDay  = input.bool(true, "Also use previous day high / low", group = gS)
+eqOnly  = input.bool(false, "Only equal highs / lows (2+ touches)", group = gS,
+     tooltip = "Strictest mode: only levels touched at least twice (resting stops build up there), plus previous day high/low if enabled.")
+eqTol   = input.float(0.10, "Equal highs/lows tolerance (× ATR)", minval = 0, step = 0.01, group = gS)
+minAge  = input.int(10, "Minimum level age (bars)", minval = 0, group = gS,
+     tooltip = "A level made a few bars ago has little liquidity behind it.")
+penMin  = input.float(0.05, "Min wick beyond level (× ATR)", minval = 0, step = 0.01, group = gS, inline = "pm")
+penTk   = input.int(2, "and ticks", minval = 0, group = gS, inline = "pm")
+penMax  = input.float(0.75, "Max wick beyond level (× ATR)", minval = 0.05, step = 0.05, group = gS,
+     tooltip = "Further than this is a breakout attempt, not a sweep.")
+rejMin  = input.float(0.5, "Min rejection (close position in candle)", minval = 0, maxval = 1, step = 0.05, group = gS,
+     tooltip = "0.5 = a sweep of highs must close in the lower half of its candle (lows: upper half).")
+volMult = input.float(1.0, "Volume ≥ × 20-bar average (1 = off)", minval = 0, step = 0.1, group = gS)
+confN   = input.int(2, "Confirmation candles", minval = 0, maxval = 10, group = gS,
+     tooltip = "The next N candles must not close back beyond the level. The circle is then drawn on the sweep candle, so it appears N candles late but never disappears.")
+coolN   = input.int(10, "Cooldown per side (bars)", minval = 0, group = gS)
+showLvl = input.bool(true, "Draw the swept level", group = gS)
+
+gC      = "Market structure"
+showCh  = input.bool(true,  "Show CHoCH", group = gC)
+showBos = input.bool(false, "Show BOS",   group = gC)
+msLen   = input.int(5, "Structure swing strength", minval = 1, maxval = 50, group = gC)
+upCol   = input.color(#22c55e, "Bullish", group = gC, inline = "mc")
+dnCol   = input.color(#ef4444, "Bearish", group = gC, inline = "mc")
+
+// ── Fair value gaps ──────────────────────────────────────────────────────────
+type Fvg
+    box   b
+    float top
+    float bot
+    bool  bull
+    bool  live = true
+
+// Evaluated on the requested timeframe. Candle 1 = [3], candle 3 = [1], so the
+// values always describe the last fully CLOSED three candles (no repainting).
+fvgPrev() =>
+    bullGap = low[1] > high[3]
+    bearGap = high[1] < low[3]
+    [bullGap, bearGap, high[3], low[3], high[1], low[1], time[3]]
+
+tfName(string tf) =>
+    tf == "D" ? "D" : tf == "60" ? "1H" : tf + "m"
+
+// Returns true if this timeframe can be drawn on the current chart.
+runTf(string tf, bool show, array<Fvg> store) =>
+    ok = timeframe.in_seconds(tf) >= timeframe.in_seconds()
+    [bu, be, hA, lA, hC, lC, tA] = request.security(syminfo.tickerid, tf, fvgPrev(), lookahead = barmerge.lookahead_on)
+    isNew = ta.change(tA) != 0
+    minGap = minTk * syminfo.mintick
+    if show and ok and isNew
+        if bu and lC - hA >= minGap
+            b = box.new(left = tA, top = lC, right = time, bottom = hA, xloc = xloc.bar_time,
+                 bgcolor = bullCol, border_color = color.new(bullCol, 100),
+                 text = tfName(tf) + " FVG", text_size = size.tiny, text_color = color.new(bullCol, 20), text_halign = text.align_right)
+            store.push(Fvg.new(b, lC, hA, true))
+        if be and lA - hC >= minGap
+            b = box.new(left = tA, top = lA, right = time, bottom = hC, xloc = xloc.bar_time,
+                 bgcolor = bearCol, border_color = color.new(bearCol, 100),
+                 text = tfName(tf) + " FVG", text_size = size.tiny, text_color = color.new(bearCol, 20), text_halign = text.align_right)
+            store.push(Fvg.new(b, lA, hC, false))
+        while store.size() > keepN
+            store.shift().b.delete()
+    // Extend live gaps; handle gaps that price has filled completely.
+    if store.size() > 0
+        for i = store.size() - 1 to 0
+            f = store.get(i)
+            if f.live
+                filled = f.bull ? low <= f.bot : high >= f.top
+                f.b.set_right(time)
+                if filled
+                    f.live := false
+                    if onFill == "Delete"
+                        f.b.delete()
+                        store.remove(i)
+                    else if onFill == "Fade"
+                        f.b.set_bgcolor(color.new(color.gray, 90))
+                        f.b.set_text_color(color.new(color.gray, 60))
+    ok
+
+var array<Fvg> fD  = array.new<Fvg>()
+var array<Fvg> f60 = array.new<Fvg>()
+var array<Fvg> f15 = array.new<Fvg>()
+var array<Fvg> f5  = array.new<Fvg>()
+var array<Fvg> f1  = array.new<Fvg>()
+
+okD  = runTf("D",  showD,  fD)
+ok60 = runTf("60", show60, f60)
+ok15 = runTf("15", show15, f15)
+ok5  = runTf("5",  show5,  f5)
+ok1  = runTf("1",  show1,  f1)
+
+// ── Liquidity sweeps ─────────────────────────────────────────────────────────
+// A sweep must pass ALL of these:
+//  • the level is a real swing (or previous day high/low), old enough, and
+//    optionally touched twice (equal highs/lows)
+//  • the wick goes beyond it by a meaningful amount, but not too far
+//  • the candle CLOSES back inside, with a strong rejection
+//  • optional volume spike
+//  • the next N candles do not close back beyond the level (confirmation)
+//  • a cooldown so one move is not marked several times
+type Lvl
+    float price
+    int   bar
+    int   touches = 1
+    bool  isDay   = false
+
+type Pend
+    int   bar
+    float price
+    int   lvlBar
+    float y
+    bool  hiSide
+
+var array<Lvl>  hiLv = array.new<Lvl>()
+var array<Lvl>  loLv = array.new<Lvl>()
+var array<Pend> pend = array.new<Pend>()
+var int lastHiSw = -100000
+var int lastLoSw = -100000
+
+atr    = ta.atr(14)
+volAvg = ta.sma(volume, 20)
+volOk  = volMult <= 1.0 or volume >= volMult * volAvg
+ph     = ta.pivothigh(high, swLen, swLen)
+pl     = ta.pivotlow(low, swLen, swLen)
+[pdh, pdl] = request.security(syminfo.tickerid, "D", [high[1], low[1]], lookahead = barmerge.lookahead_on)
+newDay = ta.change(time("D")) != 0
+
+addLevel(array<Lvl> arr, float p, int b, bool isHi, bool isDay) =>
+    merged = false
+    if not isDay and arr.size() > 0
+        for i = 0 to arr.size() - 1
+            l = arr.get(i)
+            if not merged and not l.isDay and math.abs(l.price - p) <= eqTol * atr
+                l.touches := l.touches + 1
+                l.price   := isHi ? math.max(l.price, p) : math.min(l.price, p)
+                l.bar     := b
+                merged    := true
+    if not merged
+        arr.push(Lvl.new(p, b, 1, isDay))
+    while arr.size() > swMax
+        arr.shift()
+    arr.size()
+
+// Returns [swept?, level price, level bar]. Levels that are broken or cleanly
+// taken are removed; tiny pokes (less than the minimum wick) keep the level.
+checkSide(array<Lvl> arr, bool isHi) =>
+    swept = false
+    float lvP = na
+    int   lvB = na
+    minP  = math.max(penMin * atr, penTk * syminfo.mintick)
+    maxP  = penMax * atr
+    rng   = high - low
+    if arr.size() > 0
+        for i = arr.size() - 1 to 0
+            l   = arr.get(i)
+            pen = isHi ? high - l.price : l.price - low
+            if pen > 0
+                beyond = isHi ? close > l.price : close < l.price
+                if beyond
+                    arr.remove(i)
+                else if pen >= minP
+                    rej   = rng > 0 ? (isHi ? (high - close) / rng : (close - low) / rng) : 0.0
+                    ageOk = l.isDay or bar_index - l.bar >= minAge
+                    eqOk  = not eqOnly or l.isDay or l.touches >= 2
+                    if not swept and pen <= maxP and rej >= rejMin and ageOk and eqOk and volOk
+                        swept := true
+                        lvP   := l.price
+                        lvB   := l.bar
+                    arr.remove(i)
+    [swept, lvP, lvB]
+
+sweepHi = false
+sweepLo = false
+if barstate.isconfirmed
+    if not na(ph)
+        addLevel(hiLv, ph, bar_index - swLen, true, false)
+    if not na(pl)
+        addLevel(loLv, pl, bar_index - swLen, false, false)
+    if useDay and newDay and not na(pdh)
+        addLevel(hiLv, pdh, bar_index, true, true)
+        addLevel(loLv, pdl, bar_index, false, true)
+
+    [sH, pH, bH] = checkSide(hiLv, true)
+    [sL, pL, bL] = checkSide(loLv, false)
+    if sH and bar_index - lastHiSw >= coolN
+        pend.push(Pend.new(bar_index, pH, bH, high + 0.15 * atr, true))
+        lastHiSw := bar_index
+    if sL and bar_index - lastLoSw >= coolN
+        pend.push(Pend.new(bar_index, pL, bL, low - 0.15 * atr, false))
+        lastLoSw := bar_index
+
+    // Confirmation: cancel if price closes back beyond the level in time.
+    if pend.size() > 0
+        for i = pend.size() - 1 to 0
+            p = pend.get(i)
+            failed = bar_index > p.bar and (p.hiSide ? close > p.price : close < p.price)
+            if failed
+                pend.remove(i)
+            else if bar_index - p.bar >= confN
+                c = p.hiSide ? color.new(#ef4444, 0) : color.new(#22c55e, 0)
+                if showSw
+                    label.new(p.bar, p.y, "", style = label.style_circle, color = c, size = size.tiny)
+                    if showLvl and not na(p.lvlBar)
+                        line.new(p.lvlBar, p.price, p.bar, p.price, color = color.new(c, 40), style = line.style_dotted)
+                if p.hiSide
+                    sweepHi := true
+                else
+                    sweepLo := true
+                pend.remove(i)
+
+// ── Market structure: CHoCH / BOS ────────────────────────────────────────────
+var float lastHi    = na
+var int   lastHiBar = na
+var bool  hiUsed    = true
+var float lastLo    = na
+var int   lastLoBar = na
+var bool  loUsed    = true
+var int   trend     = 0     // 1 = bullish, -1 = bearish, 0 = not known yet
+
+mph = ta.pivothigh(high, msLen, msLen)
+mpl = ta.pivotlow(low, msLen, msLen)
+
+chochUp = false
+chochDn = false
+if barstate.isconfirmed
+    if not na(mph)
+        lastHi    := mph
+        lastHiBar := bar_index - msLen
+        hiUsed    := false
+    if not na(mpl)
+        lastLo    := mpl
+        lastLoBar := bar_index - msLen
+        loUsed    := false
+
+    if not hiUsed and close > lastHi
+        hiUsed := true
+        isCh = trend == -1
+        trend := 1
+        chochUp := isCh
+        if (isCh and showCh) or (not isCh and showBos)
+            line.new(lastHiBar, lastHi, bar_index, lastHi, color = upCol, style = isCh ? line.style_solid : line.style_dashed)
+            label.new(math.round((lastHiBar + bar_index) / 2), lastHi, isCh ? "CHoCH" : "BOS",
+                 style = label.style_label_down, color = color.new(color.black, 100), textcolor = upCol, size = size.small)
+
+    if not loUsed and close < lastLo
+        loUsed := true
+        isCh = trend == 1
+        trend := -1
+        chochDn := isCh
+        if (isCh and showCh) or (not isCh and showBos)
+            line.new(lastLoBar, lastLo, bar_index, lastLo, color = dnCol, style = isCh ? line.style_solid : line.style_dashed)
+            label.new(math.round((lastLoBar + bar_index) / 2), lastLo, isCh ? "CHoCH" : "BOS",
+                 style = label.style_label_up, color = color.new(color.black, 100), textcolor = dnCol, size = size.small)
+
+// ── Note when a chosen FVG timeframe is lower than the chart ─────────────────
+hidden = ""
+hidden += showD  and not okD  ? "D "  : ""
+hidden += show60 and not ok60 ? "1H " : ""
+hidden += show15 and not ok15 ? "15m " : ""
+hidden += show5  and not ok5  ? "5m " : ""
+hidden += show1  and not ok1  ? "1m " : ""
+var table note = table.new(position.bottom_right, 1, 1)
+if barstate.islast
+    if hidden != ""
+        table.cell(note, 0, 0, "Hidden FVGs: " + hidden + "(lower than chart timeframe)",
+             text_color = color.gray, text_size = size.small, bgcolor = color.new(color.black, 60))
+    else
+        table.clear(note, 0, 0)
+
+// ── Alerts (set "Once per bar close") ────────────────────────────────────────
+alertcondition(sweepHi, "Highs swept (confirmed)", "{{ticker}}: confirmed liquidity sweep of highs (bearish)")
+alertcondition(sweepLo, "Lows swept (confirmed)",  "{{ticker}}: confirmed liquidity sweep of lows (bullish)")
+alertcondition(chochUp, "Bullish CHoCH",  "{{ticker}}: bullish CHoCH at {{close}}")
+alertcondition(chochDn, "Bearish CHoCH",  "{{ticker}}: bearish CHoCH at {{close}}")

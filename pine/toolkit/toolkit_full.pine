@@ -1,0 +1,719 @@
+// For personal research and education. It does not place orders.
+//@version=6
+indicator("Trading Toolkit: Sessions + FVG + CHoCH + HVN/Absorption", shorttitle = "Toolkit", overlay = true,
+     max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, calc_bars_count = 3000)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// HOW TO USE
+// Open Settings (gear icon). The first section, "① SHOW / HIDE", turns each
+// tool on or off. Every other section holds that tool's own settings.
+//   Sessions .......... Asia / London / New York highs & lows + Brisbane times
+//   Fair value gaps ... choose Daily / 1h / 15m / 5m / 1m
+//   CHoCH ............. change of character, confirmed by candle close
+//   Volume profile .... session profile, HVN zones, LVN lines, POC, VAH/VAL
+//   Absorption ........ ▲ buyers absorbed selling, ▼ sellers absorbed buying
+//                       (ESTIMATED from 1-minute candle direction, not bid/ask data)
+// Signals are confirmed on candle close and do not repaint.
+// Use a 1–60 minute chart. Only the most recent 3,000 bars are calculated, to
+// stay inside the free plan's time limit (1m chart ≈ 2 days, 15m ≈ 1 month).
+// ═════════════════════════════════════════════════════════════════════════════
+
+// ── ① SHOW / HIDE ────────────────────────────────────────────────────────────
+gOn    = "① SHOW / HIDE"
+onSess = input.bool(true,  "Session highs & lows",          group = gOn)
+onFvg  = input.bool(true,  "Fair value gaps",               group = gOn)
+onMs   = input.bool(true,  "CHoCH",                         group = gOn)
+onProf = input.bool(true,  "Volume profile (HVN / LVN / POC)", group = gOn)
+onAbs  = input.bool(true,  "Absorption markers (▲ / ▼)",    group = gOn)
+
+// ── ② Sessions ───────────────────────────────────────────────────────────────
+gSe     = "② Sessions"
+preset  = input.string("Exchange hours", "Session times", options = ["Exchange hours", "ICT ranges (New York time)", "Custom"], group = gSe,
+     tooltip = "Exchange hours: Tokyo 09:00–15:00, London 08:00–16:30, New York 09:30–16:00, each in local time.\nICT ranges: Asia 20:00–00:00, London 02:00–05:00, New York 07:00–10:00, all New York time.\nCustom: use the fields below.")
+showA   = input.bool(true, "Asia",     group = gSe, inline = "sa")
+colA    = input.color(#e8c46a, "",     group = gSe, inline = "sa")
+showL   = input.bool(true, "London",   group = gSe, inline = "sa")
+colL    = input.color(#7fd1c7, "",     group = gSe, inline = "sa")
+showN   = input.bool(true, "New York", group = gSe, inline = "sa")
+colN    = input.color(#b4a7ff, "",     group = gSe, inline = "sa")
+extendR = input.bool(true, "Extend levels until the session starts again", group = gSe)
+showBox = input.bool(true, "Shade the session range", group = gSe)
+boxT    = input.int(90, "Shading transparency", minval = 0, maxval = 100, group = gSe)
+keepS   = input.int(5, "Past sessions to keep (each)", minval = 1, maxval = 40, group = gSe)
+showSTb = input.bool(true, "Show Brisbane times table", group = gSe)
+cA      = input.session("0900-1500", "Custom Asia",     group = gSe, inline = "ca")
+cAtz    = input.string("Asia/Tokyo", "zone",            group = gSe, inline = "ca")
+cL      = input.session("0800-1630", "Custom London",   group = gSe, inline = "cl")
+cLtz    = input.string("Europe/London", "zone",         group = gSe, inline = "cl")
+cN      = input.session("0930-1600", "Custom New York", group = gSe, inline = "cn")
+cNtz    = input.string("America/New_York", "zone",      group = gSe, inline = "cn")
+
+// ── ③ Fair value gaps ────────────────────────────────────────────────────────
+gF      = "③ Fair value gaps"
+showD   = input.bool(false, "Daily",  group = gF, inline = "tf1")
+show60  = input.bool(true,  "1 hour", group = gF, inline = "tf1")
+show15  = input.bool(true,  "15 min", group = gF, inline = "tf1")
+show5   = input.bool(false, "5 min",  group = gF, inline = "tf2")
+show1   = input.bool(false, "1 min",  group = gF, inline = "tf2")
+bullCol = input.color(color.new(#22c55e, 82), "Bullish", group = gF, inline = "fc")
+bearCol = input.color(color.new(#ef4444, 82), "Bearish", group = gF, inline = "fc")
+minTk   = input.int(4, "Minimum gap size (ticks)", minval = 0, group = gF, tooltip = "NQ/MNQ: 4 ticks = 1 point.")
+keepN   = input.int(8, "Gaps kept per timeframe", minval = 1, maxval = 80, group = gF)
+onFill  = input.string("Fade", "When a gap is completely filled", options = ["Fade", "Delete", "Keep"], group = gF)
+
+// ── ④ CHoCH ──────────────────────────────────────────────────────────────────
+gC      = "④ CHoCH"
+msLen   = input.int(5, "Structure swing strength", minval = 1, maxval = 50, group = gC)
+upCol   = input.color(#22c55e, "Bullish", group = gC, inline = "mc")
+dnCol   = input.color(#ef4444, "Bearish", group = gC, inline = "mc")
+
+// ── ⑤ Volume profile (HVN / LVN) ─────────────────────────────────────────────
+gP         = "⑤ Volume profile (HVN / LVN)"
+profMode   = input.string("Session", "Profile period", options = ["Session", "Anchored"], group = gP,
+     tooltip = "Session: resets each trading day (CME: 08:00 or 09:00 Brisbane). Anchored: one profile from the anchor time below.")
+anchorT    = input.time(timestamp("2026-12-01T08:00:00+10:00"), "Anchor time (Anchored only)", group = gP)
+ltfIn      = input.timeframe("1", "Intrabar timeframe", group = gP,
+     tooltip = "Lower timeframe used to place volume and estimate buying vs selling.")
+rowTicksIn = input.int(0, "Row size in ticks (0 = auto)", minval = 0, group = gP,
+     tooltip = "Auto: GC/MGC 2 ticks, NQ/MNQ 4 ticks (1 point), ES/MES 2 ticks, others 4.")
+maxRows    = input.int(80, "Maximum rows", minval = 20, maxval = 150, group = gP,
+     tooltip = "More rows use more boxes. Above ~100 rows, older FVG/session boxes may disappear (TradingView limit: 500 boxes).")
+vaPct      = input.float(70, "Value area %", minval = 10, maxval = 95, group = gP)
+histW      = input.int(40, "Histogram width (bars)", minval = 5, maxval = 200, group = gP)
+histOff    = input.int(3, "Histogram offset from last bar", minval = 0, maxval = 100, group = gP)
+hvnQ       = input.float(70, "HVN: peak above this percentile", minval = 1, maxval = 99, group = gP)
+lvnQ       = input.float(30, "LVN: trough below this percentile", minval = 1, maxval = 99, group = gP)
+minSep     = input.int(3, "Minimum rows between HVN peaks", minval = 1, group = gP)
+zoneF      = input.float(0.70, "HVN zone edge (fraction of peak)", minval = 0.1, maxval = 0.99, step = 0.05, group = gP)
+colBuy     = input.color(color.new(#3aa6b9, 35), "Buy volume",  group = gP, inline = "pc1")
+colSell    = input.color(color.new(#e07a3f, 35), "Sell volume", group = gP, inline = "pc1")
+colHvn     = input.color(color.new(#b4a7ff, 85), "HVN zone",    group = gP, inline = "pc2")
+colLvn     = input.color(#d9b44a, "LVN",                        group = gP, inline = "pc2")
+colPoc     = input.color(color.white, "POC",                    group = gP, inline = "pc3")
+colVa      = input.color(color.new(color.gray, 20), "VAH/VAL",  group = gP, inline = "pc3")
+showPTb    = input.bool(true, "Show profile info table", group = gP)
+
+// ── ⑥ Absorption (estimated) ─────────────────────────────────────────────────
+gAb        = "⑥ Absorption (estimated from 1m candles)"
+abVolMult  = input.float(2.0, "Bar volume ≥ × 20-bar average", minval = 1, step = 0.1, group = gAb)
+abShare    = input.float(0.60, "Estimated aggressor share ≥", minval = 0.5, maxval = 1, step = 0.05, group = gAb)
+abRngMult  = input.float(1.0, "Bar range ≤ × ATR(14)", minval = 0.1, step = 0.1, group = gAb,
+     tooltip = "Absorption = heavy volume with little price progress, so very wide bars are excluded.")
+abConfN    = input.int(3, "Bars the level must hold", minval = 1, maxval = 50, group = gAb)
+abHoldT    = input.int(2, "Ticks price may close beyond the level", minval = 0, group = gAb)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ② SESSIONS
+// ═════════════════════════════════════════════════════════════════════════════
+ict = preset == "ICT ranges (New York time)"
+cus = preset == "Custom"
+sA  = cus ? cA : ict ? "2000-0000" : "0900-1500"
+tzA = cus ? cAtz : ict ? "America/New_York" : "Asia/Tokyo"
+sL  = cus ? cL : ict ? "0200-0500" : "0800-1630"
+tzL = cus ? cLtz : ict ? "America/New_York" : "Europe/London"
+sN  = cus ? cN : ict ? "0700-1000" : "0930-1600"
+tzN = cus ? cNtz : "America/New_York"
+
+inSess(string s, string tz) =>
+    not na(time(timeframe.period, s + ":1234567", tz))
+
+type Sess
+    string        name
+    color         col
+    bool          active = false
+    float         hi     = na
+    float         lo     = na
+    float         lastHi = na
+    float         lastLo = na
+    line          hiLine
+    line          loLine
+    label         hiLbl
+    label         loLbl
+    box           bx
+    array<line>   lines
+    array<label>  lbls
+    array<box>    bxs
+
+newSess(string name, color col) =>
+    Sess.new(name, col, lines = array.new<line>(), lbls = array.new<label>(), bxs = array.new<box>())
+
+method run(Sess s, bool inNow) =>
+    if inNow and not s.active
+        s.active := true
+        s.hi := high
+        s.lo := low
+        s.hiLine := line.new(bar_index, high, bar_index, high, color = s.col, width = 1)
+        s.loLine := line.new(bar_index, low, bar_index, low, color = s.col, width = 1)
+        s.hiLbl  := label.new(bar_index, high, "", style = label.style_label_down, color = color.new(color.black, 100), textcolor = s.col, size = size.small)
+        s.loLbl  := label.new(bar_index, low, "", style = label.style_label_up, color = color.new(color.black, 100), textcolor = s.col, size = size.small)
+        s.lines.push(s.hiLine)
+        s.lines.push(s.loLine)
+        s.lbls.push(s.hiLbl)
+        s.lbls.push(s.loLbl)
+        if showBox
+            s.bx := box.new(bar_index, high, bar_index, low, border_color = color.new(s.col, 100), bgcolor = color.new(s.col, boxT))
+            s.bxs.push(s.bx)
+        while s.lines.size() > keepS * 2
+            s.lines.shift().delete()
+        while s.lbls.size() > keepS * 2
+            s.lbls.shift().delete()
+        while s.bxs.size() > keepS
+            s.bxs.shift().delete()
+    else if inNow and s.active
+        if high > s.hi
+            s.hi := high
+            s.hiLine.set_y1(high)
+            s.hiLine.set_y2(high)
+            s.hiLbl.set_xy(bar_index, high)
+        if low < s.lo
+            s.lo := low
+            s.loLine.set_y1(low)
+            s.loLine.set_y2(low)
+            s.loLbl.set_xy(bar_index, low)
+        s.hiLine.set_x2(bar_index)
+        s.loLine.set_x2(bar_index)
+        if not na(s.bx)
+            s.bx.set_right(bar_index)
+            s.bx.set_top(s.hi)
+            s.bx.set_bottom(s.lo)
+    else if not inNow and s.active
+        s.active := false
+        s.lastHi := s.hi
+        s.lastLo := s.lo
+    if not s.active and extendR and not na(s.hiLine)
+        s.hiLine.set_x2(bar_index)
+        s.loLine.set_x2(bar_index)
+
+method checkBreak(Sess s) =>
+    if barstate.isconfirmed and not na(s.lastHi)
+        if close > s.lastHi and close[1] <= s.lastHi
+            alert(syminfo.ticker + ": closed above the last " + s.name + " high " + str.tostring(s.lastHi, format.mintick), alert.freq_once_per_bar_close)
+        if close < s.lastLo and close[1] >= s.lastLo
+            alert(syminfo.ticker + ": closed below the last " + s.name + " low " + str.tostring(s.lastLo, format.mintick), alert.freq_once_per_bar_close)
+
+var Sess asia   = newSess("Asia", colA)
+var Sess london = newSess("London", colL)
+var Sess ny     = newSess("NY", colN)
+var array<Sess> allS = array.new<Sess>()
+if barstate.isfirst
+    allS.push(asia)
+    allS.push(london)
+    allS.push(ny)
+
+// Merge labels when two sessions share the same high/low bar ("London/NY H …").
+sameSpot(label a, label b) =>
+    not na(a) and not na(b) and a.get_x() == b.get_x() and math.abs(a.get_y() - b.get_y()) <= syminfo.mintick * 0.5
+
+fixLabels(array<Sess> ss) =>
+    for k = 0 to 1
+        isHi = k == 0
+        for i = 0 to ss.size() - 1
+            si = ss.get(i)
+            li = isHi ? si.hiLbl : si.loLbl
+            if not na(li)
+                hidden = false
+                names = si.name
+                for j = 0 to ss.size() - 1
+                    if j != i
+                        sj = ss.get(j)
+                        lj = isHi ? sj.hiLbl : sj.loLbl
+                        if sameSpot(li, lj)
+                            if j < i
+                                hidden := true
+                            else
+                                names += "/" + sj.name
+                lvl = isHi ? si.hi : si.lo
+                li.set_text(hidden ? "" : names + (isHi ? " H " : " L ") + str.tostring(lvl, format.mintick))
+
+inA = inSess(sA, tzA)
+inL = inSess(sL, tzL)
+inN = inSess(sN, tzN)
+if onSess
+    if showA
+        asia.run(inA)
+    if showL
+        london.run(inL)
+    if showN
+        ny.run(inN)
+    fixLabels(allS)
+    asia.checkBreak()
+    london.checkBreak()
+    ny.checkBreak()
+
+bgcolor(onSess and showA and inA ? color.new(colA, 97) : na, title = "Asia active")
+bgcolor(onSess and showL and inL ? color.new(colL, 97) : na, title = "London active")
+bgcolor(onSess and showN and inN ? color.new(colN, 97) : na, title = "NY active")
+
+brisTimes(string s, string tz) =>
+    sh = int(str.tonumber(str.substring(s, 0, 2)))
+    sm = int(str.tonumber(str.substring(s, 2, 4)))
+    eh = int(str.tonumber(str.substring(s, 5, 7)))
+    em = int(str.tonumber(str.substring(s, 7, 9)))
+    y  = year(timenow, tz)
+    mo = month(timenow, tz)
+    d  = dayofmonth(timenow, tz)
+    t0 = timestamp(tz, y, mo, d, sh, sm)
+    t1 = timestamp(tz, y, mo, d, eh, em)
+    t1 := t1 <= t0 ? t1 + 86400000 : t1
+    str.format_time(t0, "HH:mm", "Australia/Brisbane") + " – " + str.format_time(t1, "HH:mm", "Australia/Brisbane")
+
+var table sTb = table.new(position.bottom_right, 2, 4, bgcolor = color.new(#10131a, 10), border_color = color.new(#2a3242, 0), border_width = 1)
+if barstate.islast
+    if onSess and showSTb
+        mc = color.new(#7d8799, 0)
+        table.cell(sTb, 0, 0, "Session", text_color = mc, text_size = size.small, text_halign = text.align_left)
+        table.cell(sTb, 1, 0, "Brisbane time", text_color = mc, text_size = size.small, text_halign = text.align_left)
+        table.cell(sTb, 0, 1, "Asia", text_color = colA, text_size = size.small, text_halign = text.align_left)
+        table.cell(sTb, 1, 1, brisTimes(sA, tzA), text_color = colA, text_size = size.small, text_halign = text.align_left)
+        table.cell(sTb, 0, 2, "London", text_color = colL, text_size = size.small, text_halign = text.align_left)
+        table.cell(sTb, 1, 2, brisTimes(sL, tzL), text_color = colL, text_size = size.small, text_halign = text.align_left)
+        table.cell(sTb, 0, 3, "New York", text_color = colN, text_size = size.small, text_halign = text.align_left)
+        table.cell(sTb, 1, 3, brisTimes(sN, tzN), text_color = colN, text_size = size.small, text_halign = text.align_left)
+    else
+        table.clear(sTb, 0, 0, 1, 3)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ③ FAIR VALUE GAPS (drawn after the 3rd candle closes on that timeframe)
+// ═════════════════════════════════════════════════════════════════════════════
+type Fvg
+    box   b
+    float top
+    float bot
+    bool  bull
+    bool  live = true
+
+fvgPrev() =>
+    bullGap = low[1] > high[3]
+    bearGap = high[1] < low[3]
+    [bullGap, bearGap, high[3], low[3], high[1], low[1], time[3]]
+
+tfName(string tf) =>
+    tf == "D" ? "D" : tf == "60" ? "1H" : tf + "m"
+
+runTf(string tf, bool show, array<Fvg> store) =>
+    ok = timeframe.in_seconds(tf) >= timeframe.in_seconds()
+    [bu, be, hA, lA, hC, lC, tA] = request.security(syminfo.tickerid, tf, fvgPrev(), lookahead = barmerge.lookahead_on)
+    isNew = ta.change(tA) != 0
+    minGap = minTk * syminfo.mintick
+    if show and ok and isNew
+        if bu and lC - hA >= minGap
+            b = box.new(left = tA, top = lC, right = time, bottom = hA, xloc = xloc.bar_time,
+                 bgcolor = bullCol, border_color = color.new(bullCol, 100),
+                 text = tfName(tf) + " FVG", text_size = size.tiny, text_color = color.new(bullCol, 20), text_halign = text.align_right)
+            store.push(Fvg.new(b, lC, hA, true))
+        if be and lA - hC >= minGap
+            b = box.new(left = tA, top = lA, right = time, bottom = hC, xloc = xloc.bar_time,
+                 bgcolor = bearCol, border_color = color.new(bearCol, 100),
+                 text = tfName(tf) + " FVG", text_size = size.tiny, text_color = color.new(bearCol, 20), text_halign = text.align_right)
+            store.push(Fvg.new(b, lA, hC, false))
+        while store.size() > keepN
+            store.shift().b.delete()
+    if store.size() > 0
+        for i = store.size() - 1 to 0
+            f = store.get(i)
+            if f.live
+                filled = f.bull ? low <= f.bot : high >= f.top
+                f.b.set_right(time)
+                if filled
+                    f.live := false
+                    if onFill == "Delete"
+                        f.b.delete()
+                        store.remove(i)
+                    else if onFill == "Fade"
+                        f.b.set_bgcolor(color.new(color.gray, 90))
+                        f.b.set_text_color(color.new(color.gray, 60))
+    ok
+
+var array<Fvg> fD  = array.new<Fvg>()
+var array<Fvg> f60 = array.new<Fvg>()
+var array<Fvg> f15 = array.new<Fvg>()
+var array<Fvg> f5  = array.new<Fvg>()
+var array<Fvg> f1  = array.new<Fvg>()
+
+okD  = runTf("D",  onFvg and showD,  fD)
+ok60 = runTf("60", onFvg and show60, f60)
+ok15 = runTf("15", onFvg and show15, f15)
+ok5  = runTf("5",  onFvg and show5,  f5)
+ok1  = runTf("1",  onFvg and show1,  f1)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ④ CHoCH (confirmed by candle close)
+// ═════════════════════════════════════════════════════════════════════════════
+var float lastHi    = na
+var int   lastHiBar = na
+var bool  hiUsed    = true
+var float lastLo    = na
+var int   lastLoBar = na
+var bool  loUsed    = true
+var int   trend     = 0
+
+mph = ta.pivothigh(high, msLen, msLen)
+mpl = ta.pivotlow(low, msLen, msLen)
+
+chochUp = false
+chochDn = false
+if barstate.isconfirmed
+    if not na(mph)
+        lastHi    := mph
+        lastHiBar := bar_index - msLen
+        hiUsed    := false
+    if not na(mpl)
+        lastLo    := mpl
+        lastLoBar := bar_index - msLen
+        loUsed    := false
+
+    if not hiUsed and close > lastHi
+        hiUsed := true
+        isCh = trend == -1
+        trend := 1
+        chochUp := isCh
+        if onMs and isCh
+            line.new(lastHiBar, lastHi, bar_index, lastHi, color = upCol, style = line.style_solid)
+            label.new(math.round((lastHiBar + bar_index) / 2), lastHi, "CHoCH",
+                 style = label.style_label_down, color = color.new(color.black, 100), textcolor = upCol, size = size.small)
+
+    if not loUsed and close < lastLo
+        loUsed := true
+        isCh = trend == 1
+        trend := -1
+        chochDn := isCh
+        if onMs and isCh
+            line.new(lastLoBar, lastLo, bar_index, lastLo, color = dnCol, style = line.style_solid)
+            label.new(math.round((lastLoBar + bar_index) / 2), lastLo, "CHoCH",
+                 style = label.style_label_up, color = color.new(color.black, 100), textcolor = dnCol, size = size.small)
+
+// ── Note when a chosen FVG timeframe is lower than the chart ─────────────────
+hiddenTf = ""
+hiddenTf += onFvg and showD  and not okD  ? "D "  : ""
+hiddenTf += onFvg and show60 and not ok60 ? "1H " : ""
+hiddenTf += onFvg and show15 and not ok15 ? "15m " : ""
+hiddenTf += onFvg and show5  and not ok5  ? "5m " : ""
+hiddenTf += onFvg and show1  and not ok1  ? "1m " : ""
+var table nTb = table.new(position.bottom_left, 1, 1)
+if barstate.islast
+    if hiddenTf != ""
+        table.cell(nTb, 0, 0, "FVGs hidden: " + hiddenTf + "(lower than chart timeframe)",
+             text_color = color.gray, text_size = size.small, bgcolor = color.new(color.black, 60))
+    else
+        table.clear(nTb, 0, 0)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ⑤ VOLUME PROFILE (HVN / LVN)  +  ⑥ ABSORPTION (estimated)
+// TradingView cannot see bid/ask aggressor data: buying vs selling is estimated
+// from each 1-minute candle's direction (up close = buying, down = selling).
+// ═════════════════════════════════════════════════════════════════════════════
+// ── Instrument settings ─────────────────────────────────────────────────────
+autoTicks() =>
+    r = syminfo.root
+    r == "GC" or r == "MGC" ? 2 : r == "NQ" or r == "MNQ" ? 4 : r == "ES" or r == "MES" ? 2 : 4
+rowTicks = rowTicksIn > 0 ? rowTicksIn : autoTicks()
+rowSize  = syminfo.mintick * rowTicks
+
+// ── Intrabar data (requested on every bar, as Pine requires) ────────────────
+effTf = (onProf or onAbs) and timeframe.in_seconds() > timeframe.in_seconds(ltfIn) ? ltfIn : timeframe.period
+[iL, iH, iO, iC, iV] = request.security_lower_tf(syminfo.tickerid, effTf, [low, high, open, close, volume])
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+keyOf(float p, float rs) =>
+    math.floor(p / rs + 1e-7)
+
+rowLoF(int i, int kMin, int f, float rs) =>
+    (kMin + i * f) * rs
+
+addVol(map<int, float> m, int k, float v) =>
+    m.put(k, nz(m.get(k)) + v)
+
+// Adds one candle's volume to the profile maps (if addProfile) and returns its
+// estimated [buy, sell] split. Up close = buying, down close = selling, flat = half each.
+accumulate(map<int, float> mB, map<int, float> mS, float lo, float hi, float o, float c, float v, bool addProfile, float rs) =>
+    float b = 0.0
+    float s = 0.0
+    if not na(v) and v > 0 and not na(lo) and not na(hi)
+        fb = c > o ? 1.0 : c < o ? 0.0 : 0.5
+        b := v * fb
+        s := v * (1 - fb)
+        if addProfile
+            k0 = keyOf(lo, rs)
+            k1 = keyOf(hi, rs)
+            per = v / (k1 - k0 + 1)
+            for k = k0 to k1
+                addVol(mB, k, per * fb)
+                addVol(mS, k, per * (1 - fb))
+    [b, s]
+
+// ── Profile accumulation ─────────────────────────────────────────────────────
+// Only closed bars are added to the stored profile. The forming real-time bar is
+// added to a temporary copy when drawing, so it is never counted twice.
+var map<int, float> mBuy  = map.new<int, float>()
+var map<int, float> mSell = map.new<int, float>()
+var int startBar   = na
+var int barsInProf = 0
+var int ltfCovered = 0
+
+inPeriod  = profMode == "Session" ? true : time >= anchorT
+newPeriod = profMode == "Session" ? (timeframe.change("D") or na(startBar)) : (inPeriod and na(startBar))
+if newPeriod and inPeriod
+    mBuy.clear()
+    mSell.clear()
+    startBar   := bar_index
+    barsInProf := 0
+    ltfCovered := 0
+
+addNow = inPeriod and not na(startBar) and barstate.isconfirmed
+float estBuy  = 0.0
+float estSell = 0.0
+n = iV.size()
+if n > 0
+    for j = 0 to n - 1
+        [b, s] = accumulate(mBuy, mSell, iL.get(j), iH.get(j), iO.get(j), iC.get(j), iV.get(j), addNow, rowSize)
+        estBuy  += b
+        estSell += s
+else
+    // No intrabar data for this bar (older history): fall back to the chart bar.
+    [b, s] = accumulate(mBuy, mSell, low, high, open, close, volume, addNow, rowSize)
+    estBuy  += b
+    estSell += s
+if addNow
+    barsInProf += 1
+    ltfCovered += n > 0 ? 1 : 0
+
+// ── Absorption (estimated) ──────────────────────────────────────────────────
+var array<int>   pBar  = array.new_int()
+var array<float> pLvl  = array.new_float()
+var array<int>   pSide = array.new_int()     // 1 = buyers absorbed selling, -1 = sellers absorbed buying
+var array<float> pRel  = array.new_float()
+var array<float> pShr  = array.new_float()
+abVolAvg = ta.sma(volume, 20)[1]
+atr      = ta.atr(14)
+abTol    = abHoldT * syminfo.mintick
+bool confBuyAbs  = false
+bool confSellAbs = false
+
+if onAbs and barstate.isconfirmed
+    // 1) Resolve pending candidates using only bars that have already closed.
+    if pBar.size() > 0
+        for i = pBar.size() - 1 to 0
+            side = pSide.get(i)
+            lvl  = pLvl.get(i)
+            b0   = pBar.get(i)
+            broken = side == 1 ? close < lvl - abTol : close > lvl + abTol
+            if broken or bar_index - b0 >= abConfN
+                if not broken
+                    txt = side == 1 ? "▲" : "▼"
+                    tip = str.format("{0} (estimated)\nVolume {1,number,#.#}× the 20-bar average\nEstimated {2} share {3,number,percent}\nLevel {4} held for {5} bars\nEstimated from candle direction, not bid/ask data. Not a trading signal.",
+                         side == 1 ? "Buyers absorbed selling" : "Sellers absorbed buying", pRel.get(i),
+                         side == 1 ? "selling" : "buying", pShr.get(i), str.tostring(lvl, format.mintick), abConfN)
+                    label.new(b0, lvl, txt, xloc = xloc.bar_index, yloc = yloc.price,
+                         style = side == 1 ? label.style_label_up : label.style_label_down,
+                         color = color.new(side == 1 ? #3aa6b9 : #e07a3f, 0), textcolor = color.white,
+                         size = size.small, tooltip = tip)
+                    if side == 1
+                        confBuyAbs := true
+                    else
+                        confSellAbs := true
+                pBar.remove(i)
+                pLvl.remove(i)
+                pSide.remove(i)
+                pRel.remove(i)
+                pShr.remove(i)
+    // 2) Test the bar that just closed.
+    rng = high - low
+    tot = estBuy + estSell
+    if not na(abVolAvg) and abVolAvg > 0 and not na(atr) and tot > 0 and rng > 0 and volume >= abVolMult * abVolAvg and rng <= abRngMult * atr
+        loc = (close - low) / rng
+        if estSell / tot >= abShare and loc >= 0.5
+            pBar.push(bar_index)
+            pLvl.push(low)
+            pSide.push(1)
+            pRel.push(volume / abVolAvg)
+            pShr.push(estSell / tot)
+        if estBuy / tot >= abShare and loc <= 0.5
+            pBar.push(bar_index)
+            pLvl.push(high)
+            pSide.push(-1)
+            pRel.push(volume / abVolAvg)
+            pShr.push(estBuy / tot)
+
+
+// ── Drawing (last bar only) ─────────────────────────────────────────────────
+var array<box>   pfBxs = array.new<box>()
+var array<line>  pfLns = array.new<line>()
+var array<label> pfLbs = array.new<label>()
+var table pfTb = table.new(position.top_right, 2, 6, bgcolor = color.new(#10131a, 10), border_color = color.new(#2a3242, 0), border_width = 1)
+
+if barstate.islast
+    for x in pfBxs
+        box.delete(x)
+    for x in pfLns
+        line.delete(x)
+    for x in pfLbs
+        label.delete(x)
+    pfBxs.clear()
+    pfLns.clear()
+    pfLbs.clear()
+    if not onProf
+        table.clear(pfTb, 0, 0, 1, 5)
+
+    // Copy the stored profile and add the still-forming bar, if any.
+    dB = mBuy.copy()
+    dS = mSell.copy()
+    barsShown = barsInProf
+    covShown  = ltfCovered
+    if not barstate.isconfirmed and inPeriod and not na(startBar)
+        barsShown += 1
+        covShown  += n > 0 ? 1 : 0
+        if n > 0
+            for j = 0 to n - 1
+                [_b1, _s1] = accumulate(dB, dS, iL.get(j), iH.get(j), iO.get(j), iC.get(j), iV.get(j), true, rowSize)
+        else
+            [_b2, _s2] = accumulate(dB, dS, low, high, open, close, volume, true, rowSize)
+    keys = dB.keys()
+    if onProf and keys.size() > 0
+        kMin = int(keys.min())
+        kMax = int(keys.max())
+        nRaw = kMax - kMin + 1
+        f    = math.max(1, int(math.ceil(nRaw * 1.0 / maxRows)))
+        nR   = int(math.ceil(nRaw * 1.0 / f))
+        rowP = rowSize * f
+        buyA  = array.new_float(nR, 0.0)
+        sellA = array.new_float(nR, 0.0)
+        for k in keys
+            idx = int(math.floor((k - kMin) * 1.0 / f))
+            buyA.set(idx, buyA.get(idx) + nz(dB.get(k)))
+            sellA.set(idx, sellA.get(idx) + nz(dS.get(k)))
+        volA = array.new_float(nR, 0.0)
+        for i = 0 to nR - 1
+            volA.set(i, buyA.get(i) + sellA.get(i))
+
+        // Value area: grow from the POC toward the larger neighbour until vaPct% is enclosed.
+        maxV  = volA.max()
+        poc   = volA.indexof(maxV)
+        total = volA.sum()
+        vaLo  = poc
+        vaHi  = poc
+        acc   = volA.get(poc)
+        while acc < vaPct / 100 * total
+            up = vaHi + 1 < nR ? volA.get(vaHi + 1) : -1.0
+            dn = vaLo - 1 >= 0 ? volA.get(vaLo - 1) : -1.0
+            if up < 0 and dn < 0
+                break
+            if up >= dn
+                vaHi += 1
+                acc  += up
+            else
+                vaLo -= 1
+                acc  += dn
+
+        // Smooth with weights 1-2-3-2-1, then find HVN peaks and LVN troughs.
+        sm  = array.new_float(nR, 0.0)
+        wts = array.from(1.0, 2.0, 3.0, 2.0, 1.0)
+        for i = 0 to nR - 1
+            a = 0.0
+            for d = -2 to 2
+                j = i + d
+                if j >= 0 and j < nR
+                    a += volA.get(j) * wts.get(d + 2)
+            sm.set(i, a / 9.0)
+        nzS = array.new_float()
+        for v in sm
+            if v > 0
+                nzS.push(v)
+        chosen = array.new_int()
+        hvnLo  = array.new_int()
+        hvnHi  = array.new_int()
+        lvnIdx = array.new_int()
+        if nzS.size() >= 5 and nR >= 3
+            hiThr = nzS.percentile_linear_interpolation(hvnQ)
+            loThr = nzS.percentile_linear_interpolation(lvnQ)
+            pkIdx = array.new_int()
+            pkVal = array.new_float()
+            for i = 1 to nR - 2
+                si = sm.get(i)
+                if si >= sm.get(i - 1) and si > sm.get(i + 1) and si >= hiThr
+                    pkIdx.push(i)
+                    pkVal.push(si)
+            if pkIdx.size() > 0
+                ord = pkVal.sort_indices(order.descending)
+                for o in ord
+                    cand = pkIdx.get(o)
+                    ok = true
+                    for c in chosen
+                        if math.abs(cand - c) < minSep
+                            ok := false
+                    if ok
+                        chosen.push(cand)
+                chosen.sort(order.ascending)
+                for p in chosen
+                    lo = p
+                    hi = p
+                    while lo - 1 >= 0 and sm.get(lo - 1) >= zoneF * sm.get(p)
+                        lo -= 1
+                    while hi + 1 < nR and sm.get(hi + 1) >= zoneF * sm.get(p)
+                        hi += 1
+                    hvnLo.push(lo)
+                    hvnHi.push(hi)
+                if chosen.size() >= 2
+                    for q = 0 to chosen.size() - 2
+                        a0 = chosen.get(q)
+                        a1 = chosen.get(q + 1)
+                        jm = a0
+                        for j = a0 to a1
+                            if sm.get(j) < sm.get(jm)
+                                jm := j
+                        if sm.get(jm) <= loThr
+                            lvnIdx.push(jm)
+
+        // Draw.
+        xL  = math.max(startBar, bar_index - 4999)
+        xR0 = bar_index + histOff
+        xR1 = xR0 + histW
+        if hvnLo.size() > 0
+            for i = 0 to hvnLo.size() - 1
+                pfBxs.push(box.new(xL, rowLoF(hvnHi.get(i), kMin, f, rowSize) + rowP, xR1, rowLoF(hvnLo.get(i), kMin, f, rowSize), border_color = na, bgcolor = colHvn))
+        for i = 0 to nR - 1
+            v = volA.get(i)
+            if v > 0 and maxV > 0
+                wB = int(math.round(histW * buyA.get(i) / maxV))
+                wS = int(math.round(histW * sellA.get(i) / maxV))
+                top = rowLoF(i, kMin, f, rowSize) + rowP * 0.92
+                bot = rowLoF(i, kMin, f, rowSize) + rowP * 0.08
+                if wB > 0
+                    pfBxs.push(box.new(xR0, top, xR0 + wB, bot, border_color = na, bgcolor = colBuy))
+                if wS > 0
+                    pfBxs.push(box.new(xR0 + wB, top, xR0 + wB + wS, bot, border_color = na, bgcolor = colSell))
+        pocP = rowLoF(poc, kMin, f, rowSize) + rowP / 2
+        vahP = rowLoF(vaHi, kMin, f, rowSize) + rowP
+        valP = rowLoF(vaLo, kMin, f, rowSize)
+        pfLns.push(line.new(xL, pocP, xR1, pocP, color = colPoc, width = 2))
+        pfLns.push(line.new(xL, vahP, xR1, vahP, color = colVa, style = line.style_dashed))
+        pfLns.push(line.new(xL, valP, xR1, valP, color = colVa, style = line.style_dashed))
+        for j in lvnIdx
+            yp = rowLoF(j, kMin, f, rowSize) + rowP / 2
+            pfLns.push(line.new(xL, yp, xR1, yp, color = colLvn, style = line.style_dotted, width = 2))
+            pfLbs.push(label.new(xR1, yp, "LVN " + str.tostring(yp, format.mintick), style = label.style_label_left, color = color.new(color.black, 100), textcolor = colLvn, size = size.small))
+        pfLbs.push(label.new(xR1, pocP, "POC " + str.tostring(pocP, format.mintick), style = label.style_label_left, color = color.new(color.black, 100), textcolor = colPoc, size = size.small))
+        pfLbs.push(label.new(xR1, vahP, "VAH " + str.tostring(vahP, format.mintick), style = label.style_label_left, color = color.new(color.black, 100), textcolor = colVa, size = size.small))
+        pfLbs.push(label.new(xR1, valP, "VAL " + str.tostring(valP, format.mintick), style = label.style_label_left, color = color.new(color.black, 100), textcolor = colVa, size = size.small))
+
+        if showPTb
+            cov = barsShown > 0 ? 100.0 * covShown / barsShown : 0.0
+            tc  = color.new(#d5dbe6, 0)
+            mc  = color.new(#7d8799, 0)
+            table.cell(pfTb, 0, 0, "Profile", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(pfTb, 1, 0, profMode + " · " + str.tostring(barsShown) + " bars", text_color = tc, text_size = size.small, text_halign = text.align_left)
+            table.cell(pfTb, 0, 1, "Row size", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(pfTb, 1, 1, str.tostring(rowP, format.mintick) + " (" + str.tostring(rowTicks * f) + " ticks)", text_color = tc, text_size = size.small, text_halign = text.align_left)
+            table.cell(pfTb, 0, 2, "Intrabar data", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(pfTb, 1, 2, effTf + " · " + str.tostring(cov, "#") + "% of bars", text_color = cov < 90 ? color.orange : tc, text_size = size.small, text_halign = text.align_left)
+            table.cell(pfTb, 0, 3, "HVN / LVN", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(pfTb, 1, 3, str.tostring(hvnLo.size()) + " zones / " + str.tostring(lvnIdx.size()) + " lines", text_color = tc, text_size = size.small, text_halign = text.align_left)
+            table.cell(pfTb, 0, 4, "Buy/sell split", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(pfTb, 1, 4, "ESTIMATED from candle direction", text_color = color.orange, text_size = size.small, text_halign = text.align_left)
+            table.cell(pfTb, 0, 5, "Markers", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(pfTb, 1, 5, "Describe the past. Not signals.", text_color = tc, text_size = size.small, text_halign = text.align_left)
+
+// ── Alerts (choose "Once per bar close") ─────────────────────────────────────
+alertcondition(chochUp, "Bullish CHoCH",           "{{ticker}}: bullish CHoCH")
+alertcondition(chochDn, "Bearish CHoCH",           "{{ticker}}: bearish CHoCH")
+alertcondition(confBuyAbs,  "Buyer absorption (est.)",  "{{ticker}}: estimated buyer absorption held (research marker, not a signal)")
+alertcondition(confSellAbs, "Seller absorption (est.)", "{{ticker}}: estimated seller absorption held (research marker, not a signal)")

@@ -1,0 +1,374 @@
+// This source code is for personal research and education. It does not place orders.
+//@version=6
+indicator("HVN/LVN Session Profile + Absorption (estimated)", shorttitle = "HVN/LVN+Abs", overlay = true,
+     max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WHAT THIS DOES
+//  • Builds a volume profile for the current trading session (or from an anchor
+//    time) using 1-minute intrabar data, and marks the POC, value area (VAH/VAL),
+//    high-volume nodes (HVN zones) and low-volume nodes (LVN lines).
+//  • Marks ESTIMATED absorption: a high-volume bar where estimated selling (or
+//    buying) dominated but price closed back in the other half of the bar, and
+//    the level then held for N bars. The marker appears only after it holds.
+//
+// LIMITS (read these)
+//  • TradingView indicators cannot see bid/ask aggressor data. "Buying" and
+//    "selling" volume here are estimated by classifying each 1-minute candle's
+//    volume by its direction (up close = buying, down close = selling). This is
+//    an approximation of what ATAS, Bookmap or Sierra Chart measure from real
+//    trade-by-trade data.
+//  • Within each 1-minute candle, volume is spread evenly across its range.
+//  • On TradingView's free plan, CME data (GC, NQ…) is delayed unless you pay for
+//    real-time data. Check the chart's data status before relying on it live.
+//  • Markers describe what already happened. They are not buy or sell signals.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Inputs ───────────────────────────────────────────────────────────────────
+grpP = "Volume profile"
+mode       = input.string("Session", "Profile period", options = ["Session", "Anchored"], group = grpP,
+     tooltip = "Session: resets at the start of each exchange trading day (for CME futures that is 17:00 Chicago, 08:00 or 09:00 Brisbane). Anchored: one profile from the anchor time below. Use an intraday chart (1–15 minutes works best).")
+anchorT    = input.time(timestamp("2026-12-01T08:00:00+10:00"), "Anchor time (Anchored mode)", group = grpP)
+ltfIn      = input.timeframe("1", "Intrabar timeframe", group = grpP,
+     tooltip = "Lower timeframe used to place volume and estimate buying vs selling. If the chart timeframe is not higher than this, the chart's own bars are used.")
+rowTicksIn = input.int(0, "Row size in ticks (0 = auto)", minval = 0, group = grpP,
+     tooltip = "Auto: GC/MGC 2 ticks ($0.20), NQ/MNQ 4 ticks (1 point), ES/MES 2 ticks, others 4 ticks. Rows are merged automatically if the range needs more than 'Maximum rows'.")
+maxRows    = input.int(100, "Maximum rows", minval = 20, maxval = 150, group = grpP)
+vaPct      = input.float(70, "Value area %", minval = 10, maxval = 95, group = grpP)
+histW      = input.int(40, "Histogram width (bars)", minval = 5, maxval = 200, group = grpP)
+histOff    = input.int(3, "Histogram offset from last bar (bars)", minval = 0, maxval = 100, group = grpP)
+
+grpN = "HVN / LVN detection"
+hvnQ   = input.float(70, "HVN: peak above this percentile of rows", minval = 1, maxval = 99, group = grpN)
+lvnQ   = input.float(30, "LVN: trough below this percentile of rows", minval = 1, maxval = 99, group = grpN)
+minSep = input.int(3, "Minimum rows between HVN peaks", minval = 1, group = grpN)
+zoneF  = input.float(0.70, "HVN zone edge (fraction of peak)", minval = 0.1, maxval = 0.99, step = 0.05, group = grpN,
+     tooltip = "An HVN zone extends up and down while the smoothed volume stays above this fraction of the peak.")
+
+grpA = "Absorption (estimated from candles)"
+showAbs = input.bool(true, "Show absorption markers", group = grpA)
+volMult = input.float(2.0, "Bar volume ≥ this × previous 20-bar average", minval = 1, step = 0.1, group = grpA)
+share   = input.float(0.60, "Estimated aggressor share ≥", minval = 0.5, maxval = 1, step = 0.05, group = grpA)
+rngMult = input.float(1.0, "Bar range ≤ this × ATR(14)", minval = 0.1, step = 0.1, group = grpA,
+     tooltip = "Absorption means heavy volume with little price progress, so very wide bars are excluded.")
+confN   = input.int(3, "Bars the level must hold", minval = 1, maxval = 50, group = grpA)
+holdT   = input.int(2, "Ticks price may close beyond the level", minval = 0, group = grpA)
+
+grpS = "Style"
+colBuy    = input.color(color.new(#3aa6b9, 35), "Estimated buy volume", group = grpS)
+colSell   = input.color(color.new(#e07a3f, 35), "Estimated sell volume", group = grpS)
+colHvn    = input.color(color.new(#b4a7ff, 85), "HVN zone", group = grpS)
+colLvn    = input.color(#d9b44a, "LVN line", group = grpS)
+colPoc    = input.color(color.white, "POC", group = grpS)
+colVa     = input.color(color.new(color.gray, 20), "VAH / VAL", group = grpS)
+showTable = input.bool(true, "Show info table", group = grpS)
+
+// ── Instrument settings ─────────────────────────────────────────────────────
+autoTicks() =>
+    r = syminfo.root
+    r == "GC" or r == "MGC" ? 2 : r == "NQ" or r == "MNQ" ? 4 : r == "ES" or r == "MES" ? 2 : 4
+rowTicks = rowTicksIn > 0 ? rowTicksIn : autoTicks()
+rowSize  = syminfo.mintick * rowTicks
+
+// ── Intrabar data (requested on every bar, as Pine requires) ────────────────
+effTf = timeframe.in_seconds() > timeframe.in_seconds(ltfIn) ? ltfIn : timeframe.period
+[lA, hA, oA, cA, vA] = request.security_lower_tf(syminfo.tickerid, effTf, [low, high, open, close, volume])
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+keyOf(float p, float rs) =>
+    math.floor(p / rs + 1e-7)
+
+rowLoF(int i, int kMin, int f, float rs) =>
+    (kMin + i * f) * rs
+
+addVol(map<int, float> m, int k, float v) =>
+    m.put(k, nz(m.get(k)) + v)
+
+// Adds one candle's volume to the profile maps (if addProfile) and returns its
+// estimated [buy, sell] split. Up close = buying, down close = selling, flat = half each.
+accumulate(map<int, float> mB, map<int, float> mS, float lo, float hi, float o, float c, float v, bool addProfile, float rs) =>
+    float b = 0.0
+    float s = 0.0
+    if not na(v) and v > 0 and not na(lo) and not na(hi)
+        fb = c > o ? 1.0 : c < o ? 0.0 : 0.5
+        b := v * fb
+        s := v * (1 - fb)
+        if addProfile
+            k0 = keyOf(lo, rs)
+            k1 = keyOf(hi, rs)
+            per = v / (k1 - k0 + 1)
+            for k = k0 to k1
+                addVol(mB, k, per * fb)
+                addVol(mS, k, per * (1 - fb))
+    [b, s]
+
+// ── Profile accumulation ─────────────────────────────────────────────────────
+// Only closed bars are added to the stored profile. The forming real-time bar is
+// added to a temporary copy when drawing, so it is never counted twice.
+var map<int, float> mBuy  = map.new<int, float>()
+var map<int, float> mSell = map.new<int, float>()
+var int startBar   = na
+var int barsInProf = 0
+var int ltfCovered = 0
+
+inPeriod  = mode == "Session" ? true : time >= anchorT
+newPeriod = mode == "Session" ? (timeframe.change("D") or na(startBar)) : (inPeriod and na(startBar))
+if newPeriod and inPeriod
+    mBuy.clear()
+    mSell.clear()
+    startBar   := bar_index
+    barsInProf := 0
+    ltfCovered := 0
+
+addNow = inPeriod and not na(startBar) and barstate.isconfirmed
+float estBuy  = 0.0
+float estSell = 0.0
+n = vA.size()
+if n > 0
+    for j = 0 to n - 1
+        [b, s] = accumulate(mBuy, mSell, lA.get(j), hA.get(j), oA.get(j), cA.get(j), vA.get(j), addNow, rowSize)
+        estBuy  += b
+        estSell += s
+else
+    // No intrabar data for this bar (older history): fall back to the chart bar.
+    [b, s] = accumulate(mBuy, mSell, low, high, open, close, volume, addNow, rowSize)
+    estBuy  += b
+    estSell += s
+if addNow
+    barsInProf += 1
+    ltfCovered += n > 0 ? 1 : 0
+
+// ── Absorption (estimated) ──────────────────────────────────────────────────
+var array<int>   pBar  = array.new_int()
+var array<float> pLvl  = array.new_float()
+var array<int>   pSide = array.new_int()     // 1 = buyers absorbed selling, -1 = sellers absorbed buying
+var array<float> pRel  = array.new_float()
+var array<float> pShr  = array.new_float()
+volAvg = ta.sma(volume, 20)[1]
+atr    = ta.atr(14)
+tol    = holdT * syminfo.mintick
+bool confBuyAbs  = false
+bool confSellAbs = false
+
+if showAbs and barstate.isconfirmed
+    // 1) Resolve pending candidates using only bars that have already closed.
+    if pBar.size() > 0
+        for i = pBar.size() - 1 to 0
+            side = pSide.get(i)
+            lvl  = pLvl.get(i)
+            b0   = pBar.get(i)
+            broken = side == 1 ? close < lvl - tol : close > lvl + tol
+            if broken or bar_index - b0 >= confN
+                if not broken
+                    txt = side == 1 ? "▲" : "▼"
+                    tip = str.format("{0} (estimated)\nVolume {1,number,#.#}× the 20-bar average\nEstimated {2} share {3,number,percent}\nLevel {4} held for {5} bars\nEstimated from candle direction, not bid/ask data. Not a trading signal.",
+                         side == 1 ? "Buyers absorbed selling" : "Sellers absorbed buying", pRel.get(i),
+                         side == 1 ? "selling" : "buying", pShr.get(i), str.tostring(lvl, format.mintick), confN)
+                    label.new(b0, lvl, txt, xloc = xloc.bar_index, yloc = yloc.price,
+                         style = side == 1 ? label.style_label_up : label.style_label_down,
+                         color = color.new(side == 1 ? #3aa6b9 : #e07a3f, 0), textcolor = color.white,
+                         size = size.small, tooltip = tip)
+                    if side == 1
+                        confBuyAbs := true
+                    else
+                        confSellAbs := true
+                pBar.remove(i)
+                pLvl.remove(i)
+                pSide.remove(i)
+                pRel.remove(i)
+                pShr.remove(i)
+    // 2) Test the bar that just closed.
+    rng = high - low
+    tot = estBuy + estSell
+    if not na(volAvg) and volAvg > 0 and not na(atr) and tot > 0 and rng > 0 and volume >= volMult * volAvg and rng <= rngMult * atr
+        loc = (close - low) / rng
+        if estSell / tot >= share and loc >= 0.5
+            pBar.push(bar_index)
+            pLvl.push(low)
+            pSide.push(1)
+            pRel.push(volume / volAvg)
+            pShr.push(estSell / tot)
+        if estBuy / tot >= share and loc <= 0.5
+            pBar.push(bar_index)
+            pLvl.push(high)
+            pSide.push(-1)
+            pRel.push(volume / volAvg)
+            pShr.push(estBuy / tot)
+
+alertcondition(confBuyAbs, "Estimated buyer absorption confirmed", "{{ticker}}: estimated buyer absorption held (research marker, not a signal)")
+alertcondition(confSellAbs, "Estimated seller absorption confirmed", "{{ticker}}: estimated seller absorption held (research marker, not a signal)")
+
+// ── Drawing (last bar only) ─────────────────────────────────────────────────
+var array<box>   bxs = array.new<box>()
+var array<line>  lns = array.new<line>()
+var array<label> lbs = array.new<label>()
+var table tb = table.new(position.top_right, 2, 6, bgcolor = color.new(#10131a, 10), border_color = color.new(#2a3242, 0), border_width = 1)
+
+if barstate.islast
+    for x in bxs
+        box.delete(x)
+    for x in lns
+        line.delete(x)
+    for x in lbs
+        label.delete(x)
+    bxs.clear()
+    lns.clear()
+    lbs.clear()
+
+    // Copy the stored profile and add the still-forming bar, if any.
+    dB = mBuy.copy()
+    dS = mSell.copy()
+    barsShown = barsInProf
+    covShown  = ltfCovered
+    if not barstate.isconfirmed and inPeriod and not na(startBar)
+        barsShown += 1
+        covShown  += n > 0 ? 1 : 0
+        if n > 0
+            for j = 0 to n - 1
+                [_b1, _s1] = accumulate(dB, dS, lA.get(j), hA.get(j), oA.get(j), cA.get(j), vA.get(j), true, rowSize)
+        else
+            [_b2, _s2] = accumulate(dB, dS, low, high, open, close, volume, true, rowSize)
+    keys = dB.keys()
+    if keys.size() > 0
+        kMin = int(keys.min())
+        kMax = int(keys.max())
+        nRaw = kMax - kMin + 1
+        f    = math.max(1, int(math.ceil(nRaw * 1.0 / maxRows)))
+        nR   = int(math.ceil(nRaw * 1.0 / f))
+        rowP = rowSize * f
+        buyA  = array.new_float(nR, 0.0)
+        sellA = array.new_float(nR, 0.0)
+        for k in keys
+            idx = int(math.floor((k - kMin) * 1.0 / f))
+            buyA.set(idx, buyA.get(idx) + nz(dB.get(k)))
+            sellA.set(idx, sellA.get(idx) + nz(dS.get(k)))
+        volA = array.new_float(nR, 0.0)
+        for i = 0 to nR - 1
+            volA.set(i, buyA.get(i) + sellA.get(i))
+
+        // Value area: grow from the POC toward the larger neighbour until vaPct% is enclosed.
+        maxV  = volA.max()
+        poc   = volA.indexof(maxV)
+        total = volA.sum()
+        vaLo  = poc
+        vaHi  = poc
+        acc   = volA.get(poc)
+        while acc < vaPct / 100 * total
+            up = vaHi + 1 < nR ? volA.get(vaHi + 1) : -1.0
+            dn = vaLo - 1 >= 0 ? volA.get(vaLo - 1) : -1.0
+            if up < 0 and dn < 0
+                break
+            if up >= dn
+                vaHi += 1
+                acc  += up
+            else
+                vaLo -= 1
+                acc  += dn
+
+        // Smooth with weights 1-2-3-2-1, then find HVN peaks and LVN troughs.
+        sm  = array.new_float(nR, 0.0)
+        wts = array.from(1.0, 2.0, 3.0, 2.0, 1.0)
+        for i = 0 to nR - 1
+            a = 0.0
+            for d = -2 to 2
+                j = i + d
+                if j >= 0 and j < nR
+                    a += volA.get(j) * wts.get(d + 2)
+            sm.set(i, a / 9.0)
+        nzS = array.new_float()
+        for v in sm
+            if v > 0
+                nzS.push(v)
+        chosen = array.new_int()
+        hvnLo  = array.new_int()
+        hvnHi  = array.new_int()
+        lvnIdx = array.new_int()
+        if nzS.size() >= 5 and nR >= 3
+            hiThr = nzS.percentile_linear_interpolation(hvnQ)
+            loThr = nzS.percentile_linear_interpolation(lvnQ)
+            pkIdx = array.new_int()
+            pkVal = array.new_float()
+            for i = 1 to nR - 2
+                si = sm.get(i)
+                if si >= sm.get(i - 1) and si > sm.get(i + 1) and si >= hiThr
+                    pkIdx.push(i)
+                    pkVal.push(si)
+            if pkIdx.size() > 0
+                ord = pkVal.sort_indices(order.descending)
+                for o in ord
+                    cand = pkIdx.get(o)
+                    ok = true
+                    for c in chosen
+                        if math.abs(cand - c) < minSep
+                            ok := false
+                    if ok
+                        chosen.push(cand)
+                chosen.sort(order.ascending)
+                for p in chosen
+                    lo = p
+                    hi = p
+                    while lo - 1 >= 0 and sm.get(lo - 1) >= zoneF * sm.get(p)
+                        lo -= 1
+                    while hi + 1 < nR and sm.get(hi + 1) >= zoneF * sm.get(p)
+                        hi += 1
+                    hvnLo.push(lo)
+                    hvnHi.push(hi)
+                if chosen.size() >= 2
+                    for q = 0 to chosen.size() - 2
+                        a0 = chosen.get(q)
+                        a1 = chosen.get(q + 1)
+                        jm = a0
+                        for j = a0 to a1
+                            if sm.get(j) < sm.get(jm)
+                                jm := j
+                        if sm.get(jm) <= loThr
+                            lvnIdx.push(jm)
+
+        // Draw.
+        xL  = math.max(startBar, bar_index - 4999)
+        xR0 = bar_index + histOff
+        xR1 = xR0 + histW
+        if hvnLo.size() > 0
+            for i = 0 to hvnLo.size() - 1
+                bxs.push(box.new(xL, rowLoF(hvnHi.get(i), kMin, f, rowSize) + rowP, xR1, rowLoF(hvnLo.get(i), kMin, f, rowSize), border_color = na, bgcolor = colHvn))
+        for i = 0 to nR - 1
+            v = volA.get(i)
+            if v > 0 and maxV > 0
+                wB = int(math.round(histW * buyA.get(i) / maxV))
+                wS = int(math.round(histW * sellA.get(i) / maxV))
+                top = rowLoF(i, kMin, f, rowSize) + rowP * 0.92
+                bot = rowLoF(i, kMin, f, rowSize) + rowP * 0.08
+                if wB > 0
+                    bxs.push(box.new(xR0, top, xR0 + wB, bot, border_color = na, bgcolor = colBuy))
+                if wS > 0
+                    bxs.push(box.new(xR0 + wB, top, xR0 + wB + wS, bot, border_color = na, bgcolor = colSell))
+        pocP = rowLoF(poc, kMin, f, rowSize) + rowP / 2
+        vahP = rowLoF(vaHi, kMin, f, rowSize) + rowP
+        valP = rowLoF(vaLo, kMin, f, rowSize)
+        lns.push(line.new(xL, pocP, xR1, pocP, color = colPoc, width = 2))
+        lns.push(line.new(xL, vahP, xR1, vahP, color = colVa, style = line.style_dashed))
+        lns.push(line.new(xL, valP, xR1, valP, color = colVa, style = line.style_dashed))
+        for j in lvnIdx
+            yp = rowLoF(j, kMin, f, rowSize) + rowP / 2
+            lns.push(line.new(xL, yp, xR1, yp, color = colLvn, style = line.style_dotted, width = 2))
+            lbs.push(label.new(xR1, yp, "LVN " + str.tostring(yp, format.mintick), style = label.style_label_left, color = color.new(color.black, 100), textcolor = colLvn, size = size.small))
+        lbs.push(label.new(xR1, pocP, "POC " + str.tostring(pocP, format.mintick), style = label.style_label_left, color = color.new(color.black, 100), textcolor = colPoc, size = size.small))
+        lbs.push(label.new(xR1, vahP, "VAH " + str.tostring(vahP, format.mintick), style = label.style_label_left, color = color.new(color.black, 100), textcolor = colVa, size = size.small))
+        lbs.push(label.new(xR1, valP, "VAL " + str.tostring(valP, format.mintick), style = label.style_label_left, color = color.new(color.black, 100), textcolor = colVa, size = size.small))
+
+        if showTable
+            cov = barsShown > 0 ? 100.0 * covShown / barsShown : 0.0
+            tc  = color.new(#d5dbe6, 0)
+            mc  = color.new(#7d8799, 0)
+            table.cell(tb, 0, 0, "Profile", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 1, 0, mode + " · " + str.tostring(barsShown) + " bars", text_color = tc, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 0, 1, "Row size", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 1, 1, str.tostring(rowP, format.mintick) + " (" + str.tostring(rowTicks * f) + " ticks)", text_color = tc, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 0, 2, "Intrabar data", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 1, 2, effTf + " · " + str.tostring(cov, "#") + "% of bars", text_color = cov < 90 ? color.orange : tc, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 0, 3, "HVN / LVN", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 1, 3, str.tostring(hvnLo.size()) + " zones / " + str.tostring(lvnIdx.size()) + " lines", text_color = tc, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 0, 4, "Buy/sell split", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 1, 4, "ESTIMATED from candle direction", text_color = color.orange, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 0, 5, "Markers", text_color = mc, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 1, 5, "Describe the past. Not signals.", text_color = tc, text_size = size.small, text_halign = text.align_left)

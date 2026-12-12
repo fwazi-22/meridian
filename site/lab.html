@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Meridian 3D Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool: a backtesting bench
+   IDEA a trading screen pulled into a physical sculpture, with the lab bench beside it
+   PICTURE 3D candles with indicator lines, trade markers, volume row and an RSI wall
+   COLOUR night ground, green up, red down, amber for strategy and selection
+   TYPE Space Grotesk headings, Inter text, JetBrains Mono numbers
+   LAYOUT laptop: 3D stage left, controls and results right; phone: stage, then panel */
+:root{color-scheme:dark;--bg:#07090c;--panel:#0e1319;--panel2:#121922;--line:#1f2a36;--ink:#e8edf2;--soft:#93a1b0;--up:#22d39b;--dn:#ff5466;--amber:#ffb020;--blue:#6aa8ff;--violet:#b4a7ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;padding-bottom:env(safe-area-inset-bottom,0px)}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;margin:0}
+.num{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));padding-top:max(10px,env(safe-area-inset-top,0px));border-bottom:1px solid var(--line);background:var(--panel)}
+.bar a.home{color:var(--soft);text-decoration:none;font-weight:600}
+.bar a.home:hover{color:var(--ink)}
+.bar h1{font-size:18px;margin-right:auto}
+.bar h1 i{color:var(--amber);font-style:normal}
+button,select,input{font:inherit;color:var(--ink)}
+select,input[type=number]{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:14px;min-height:38px}
+input[type=number]{width:100%;font-family:"JetBrains Mono",monospace}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-height:38px;cursor:pointer;font-size:14px}
+button:hover,select:hover{border-color:var(--amber)}
+button.primary{background:var(--amber);border-color:var(--amber);color:#111;font-weight:600}
+button[aria-pressed=true]{border-color:var(--amber);color:var(--amber)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0}
+.stage{position:relative;min-height:0}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.read{position:absolute;left:14px;top:14px;background:rgba(14,19,25,.9);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;pointer-events:none;min-width:200px}
+.read b{display:block;font-family:"Space Grotesk",sans-serif;font-size:14px;margin-bottom:4px}
+.read .row{display:flex;justify-content:space-between;gap:16px;white-space:nowrap}
+.read .row span:first-child{color:var(--soft)}
+.legend{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--soft);pointer-events:none;text-align:right}
+.legend span::after{content:"";display:inline-block;width:14px;height:3px;margin-left:6px;vertical-align:middle;background:var(--c)}
+.viewbar{position:absolute;left:14px;right:14px;bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:rgba(14,19,25,.9);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.viewbar input[type=range]{flex:1 1 180px;accent-color:var(--amber)}
+.viewbar .num{font-size:12.5px;color:var(--soft);white-space:nowrap}
+aside{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:14px 16px 24px}
+aside section{border-bottom:1px solid var(--line);padding:12px 0}
+aside h2{font-size:16px;margin-bottom:10px}
+.inds{display:grid;gap:8px}
+.ind{display:grid;grid-template-columns:auto 1fr 64px 64px;gap:8px;align-items:center}
+.ind label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.ind .sw{width:12px;height:3px;background:var(--c);display:inline-block}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--soft)}
+.form .full{grid-column:1/-1}
+.check{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink);flex-direction:row!important}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tile{background:var(--panel2);padding:8px 10px}
+.tile span{display:block;font-size:11.5px;color:var(--soft)}
+.tile b{font-family:"JetBrains Mono",monospace;font-weight:500;font-size:16px;white-space:nowrap}
+.pos{color:var(--up)}.neg{color:var(--dn)}
+.eq{position:relative;height:170px;margin-top:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+#eq{position:absolute;inset:0;width:100%;height:100%}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{color:var(--soft);font-weight:600;text-align:right;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:4px 6px;text-align:right;border-bottom:1px solid #151c25;white-space:nowrap;font-family:"JetBrains Mono",monospace}
+th:first-child,td:first-child{text-align:left}
+.note{font-size:12.5px;color:var(--soft);margin:8px 0 0}
+.warn{border-left:2px solid var(--amber);padding:6px 10px;background:#18160f;color:#e6d9ad;font-size:12.5px;margin-top:10px}
+.src{font-size:12px;color:var(--soft)}
+.ai-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ai-bias{font-family:"Space Grotesk",sans-serif;font-size:28px;font-weight:700}
+.ai-conf{font-family:"JetBrains Mono",monospace;color:var(--soft)}
+.meter{height:6px;border-radius:3px;background:var(--line);margin:8px 0 10px;overflow:hidden}
+.meter i{display:block;height:100%}
+.ai ul{margin:0;padding-left:18px;font-size:13px}
+.ai li{margin:3px 0}
+@media(max-width:900px){html,body{height:auto;overflow:auto}body{display:block}.main{grid-template-columns:1fr}.stage{height:62svh;min-height:380px}aside{border-left:0;border-top:1px solid var(--line);overflow:visible}.read{min-width:0;font-size:12px}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <a class="home" href="index.html">← Meridian</a>
+  <a class="home" href="desk.html">Desk</a>
+  <h1>3D Backtest Lab<i>.</i></h1>
+  <select id="ds" aria-label="Dataset">
+    <option value="aapl">Apple (AAPL) · real daily 2015–17</option>
+    <option value="btc">Bitcoin (BTC) · real daily 2017–26</option>
+    <option value="sim">NQ · simulated daily</option>
+    <option value="csv">Load a stock CSV…</option>
+  </select>
+  <input type="file" id="file" accept=".csv,text/csv" hidden>
+  <button id="spin" aria-pressed="false">Auto-rotate</button>
+  <button id="reset">Reset view</button>
+</div>
+
+<div class="main">
+  <div class="stage">
+    <canvas id="c" aria-label="3D candlestick chart with indicators and trades"></canvas>
+    <div class="read" id="read"><b>Hover or tap a candle</b><span class="src" id="src"></span></div>
+    <div class="legend" id="legend"></div>
+    <div class="viewbar">
+      <select id="win" aria-label="Candles shown"><option>100</option><option selected>160</option><option>250</option></select>
+      <input type="range" id="pan" min="0" max="100" value="100" aria-label="Move through history">
+      <span class="num" id="range"></span>
+    </div>
+  </div>
+
+  <aside>
+    <section>
+      <h2>Indicators</h2>
+      <div class="inds">
+        <div class="ind" style="--c:#6aa8ff"><label><input type="checkbox" id="i-sma" checked><span class="sw"></span></label><span>SMA</span><input type="number" id="p-sma" value="20" min="2" aria-label="SMA length"><span></span></div>
+        <div class="ind" style="--c:#ffb020"><label><input type="checkbox" id="i-ema"><span class="sw"></span></label><span>EMA</span><input type="number" id="p-ema" value="50" min="2" aria-label="EMA length"><span></span></div>
+        <div class="ind" style="--c:#b4a7ff"><label><input type="checkbox" id="i-bb"><span class="sw"></span></label><span>Bollinger</span><input type="number" id="p-bb" value="20" min="2" aria-label="Bollinger length"><input type="number" id="p-bbk" value="2" step="0.5" min="0.5" aria-label="Bollinger width"></div>
+        <div class="ind" style="--c:#f08fb0"><label><input type="checkbox" id="i-rsi" checked><span class="sw"></span></label><span>RSI wall</span><input type="number" id="p-rsi" value="14" min="2" aria-label="RSI length"><span></span></div>
+        <div class="ind" style="--c:#22d39b"><label><input type="checkbox" id="i-ai" checked><span class="sw"></span></label><span>AI bias ribbon</span><span></span><span></span></div>
+        <div class="ind" style="--c:#93a1b0"><label><input type="checkbox" id="i-vol" checked><span class="sw"></span></label><span>Volume row</span><span></span><span></span></div>
+      </div>
+    </section>
+
+    <section class="ai">
+      <h2>AI signal assistant</h2>
+      <div id="ai"><p class="note">Loading…</p></div>
+      <p class="note">For each candle it finds the most similar past candles (by RSI, distance from the EMAs and recent momentum), then checks what price did next. It only uses candles that are already closed, so it never sees the future. It reads the last candle in view. It's pattern matching, not a forecast, and it never places orders.</p>
+    </section>
+
+    <section>
+      <h2>Strategy</h2>
+      <div class="form">
+        <label class="full">Rule<select id="st">
+          <option value="ai">AI signals (nearest-neighbour)</option>
+          <option value="sma">Moving-average crossover</option>
+          <option value="rsi">RSI mean reversion</option>
+          <option value="don">Donchian breakout</option>
+          <option value="bb">Bollinger reversion</option>
+        </select></label>
+        <div class="full form" id="params"></div>
+        <label>Commission % per side<input type="number" id="comm" value="0.05" step="0.01" min="0"></label>
+        <label>Slippage % per side<input type="number" id="slip" value="0.05" step="0.01" min="0"></label>
+        <label class="check full"><input type="checkbox" id="shorts"> Allow short trades</label>
+      </div>
+      <p class="note" id="stdesc"></p>
+    </section>
+
+    <section>
+      <h2>Results</h2>
+      <div class="tiles" id="tiles"></div>
+      <div class="eq"><canvas id="eq" aria-label="Equity curve"></canvas></div>
+      <p class="note"><span style="color:var(--amber)">━</span> strategy &nbsp; <span style="color:var(--soft)">━</span> buy and hold &nbsp; shaded = last 30%, the out-of-sample test</p>
+      <div class="scroll" style="margin-top:10px"><table id="split"></table></div>
+      <div class="warn" id="verdict"></div>
+    </section>
+
+    <section>
+      <h2>Recent trades</h2>
+      <div class="scroll"><table id="trades"></table></div>
+      <p class="note">Signals use the candle's close. Orders fill at the next candle's open, so the test never sees the future.</p>
+    </section>
+
+    <section>
+      <h2>Load your own stock</h2>
+      <p class="note">Choose "Load a stock CSV" above. Daily CSVs with Date, Open, High, Low, Close (and optional Volume) columns work, e.g. a download from Stooq (stooq.com, search a ticker, then "Download data") or Yahoo Finance.</p>
+    </section>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtP = v => (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "%";
+const fmtD = t => new Date(t * 1000).toLocaleDateString("en-AU", {day:"2-digit", month:"short", year:"numeric", timeZone:"UTC"});
+const NA = n => Array(n).fill(null);
+
+/* ---------- data ---------- */
+let bars = [], dsName = "", ppy = 252;
+const cache = {};
+async function loadJson(path) {
+  if (cache[path]) return cache[path];
+  const r = await fetch(path); if (!r.ok) throw new Error("Could not load " + path);
+  const j = await r.json();
+  return cache[path] = {src:j.source, rows:j.rows.map(x => ({t:x[0], o:x[1], h:x[2], l:x[3], c:x[4], v:x[5] || 0}))};
+}
+function simNQ() {
+  let s = 99; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+  const g = () => { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); };
+  const out = []; let p = 18000, t = Date.UTC(2023, 0, 2) / 1000;
+  while (out.length < 1000) { const d = new Date(t * 1000).getUTCDay();
+    if (d && d < 6) { const o = p, c = o * (1 + .0003 + g() * .0125), h = Math.max(o, c) * (1 + r() * .006), l = Math.min(o, c) * (1 - r() * .006);
+      out.push({t, o, h, l, c, v:Math.round(4e5 * (.6 + r()))}); p = c; }
+    t += 86400; }
+  return {src:"Simulated random walk, not market data", rows:out};
+}
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/); const head = lines[0].toLowerCase().split(/[,;\t]/).map(s => s.replace(/"/g, "").trim());
+  const col = names => head.findIndex(h => names.includes(h));
+  const iD = col(["date", "datetime", "time", "timestamp"]), iO = col(["open"]), iH = col(["high"]), iL = col(["low"]), iC = col(["close", "close/last"]), iV = col(["volume", "vol"]);
+  if ([iD, iO, iH, iL, iC].some(i => i < 0)) throw new Error("Need Date, Open, High, Low and Close columns.");
+  const num = s => parseFloat(String(s).replace(/[$"]/g, ""));
+  const out = [];
+  for (const line of lines.slice(1)) {
+    const f = line.split(/[,;\t]/); if (f.length < head.length - 1) continue;
+    const ds = f[iD].replace(/"/g, "").trim(); let t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(ds) ? ds + "T00:00:00Z" : ds);
+    if (isNaN(t)) continue;
+    const b = {t:t / 1000, o:num(f[iO]), h:num(f[iH]), l:num(f[iL]), c:num(f[iC]), v:iV >= 0 ? num(f[iV]) || 0 : 0};
+    if ([b.o, b.h, b.l, b.c].every(isFinite)) out.push(b);
+  }
+  out.sort((a, b) => a.t - b.t);
+  if (out.length < 60) throw new Error("Found " + out.length + " valid rows; need at least 60.");
+  return out;
+}
+async function setDataset(v) {
+  try {
+    let d;
+    if (v === "aapl") d = await loadJson("data/aapl_1d.json");
+    else if (v === "btc") d = await loadJson("data/btc_1d.json");
+    else if (v === "sim") d = simNQ();
+    else return;
+    bars = d.rows; dsName = d.src;
+  } catch (e) { $("#src").textContent = e.message; return; }
+  afterData();
+}
+function afterData() {
+  ppy = bars.some(b => new Date(b.t * 1000).getUTCDay() === 6) ? 365 : 252;
+  $("#src").textContent = dsName + " · " + bars.length + " candles";
+  $("#pan").max = Math.max(0, bars.length - +$("#win").value); $("#pan").value = $("#pan").max;
+  runAll();
+}
+$("#ds").onchange = e => { if (e.target.value === "csv") $("#file").click(); else setDataset(e.target.value); };
+$("#file").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { bars = parseCSV(await f.text()); dsName = f.name; afterData(); }
+  catch (err) { $("#src").textContent = "CSV problem: " + err.message; }
+};
+
+/* ---------- indicators ---------- */
+const sma = (a, n) => { const o = NA(a.length); let s = 0; for (let i = 0; i < a.length; i++) { s += a[i]; if (i >= n) s -= a[i - n]; if (i >= n - 1) o[i] = s / n; } return o; };
+const ema = (a, n) => { const o = NA(a.length), k = 2 / (n + 1); let e = null, s = 0; for (let i = 0; i < a.length; i++) { if (e === null) { s += a[i]; if (i === n - 1) { e = s / n; o[i] = e; } } else { e = a[i] * k + e * (1 - k); o[i] = e; } } return o; };
+const stdev = (a, n) => { const o = NA(a.length); for (let i = n - 1; i < a.length; i++) { let m = 0; for (let j = i - n + 1; j <= i; j++) m += a[j]; m /= n; let v = 0; for (let j = i - n + 1; j <= i; j++) v += (a[j] - m) ** 2; o[i] = Math.sqrt(v / n); } return o; };
+const rsi = (a, n) => { const o = NA(a.length); let ag = 0, al = 0; for (let i = 1; i < a.length; i++) { const d = a[i] - a[i - 1], g = Math.max(d, 0), l = Math.max(-d, 0);
+  if (i <= n) { ag += g / n; al += l / n; if (i === n) o[i] = al === 0 ? 100 : 100 - 100 / (1 + ag / al); }
+  else { ag = (ag * (n - 1) + g) / n; al = (al * (n - 1) + l) / n; o[i] = al === 0 ? 100 : 100 - 100 / (1 + ag / al); } } return o; };
+const highest = (a, n) => { const o = NA(a.length); for (let i = n - 1; i < a.length; i++) { let m = -Infinity; for (let j = i - n + 1; j <= i; j++) m = Math.max(m, a[j]); o[i] = m; } return o; };
+const lowest = (a, n) => { const o = NA(a.length); for (let i = n - 1; i < a.length; i++) { let m = Infinity; for (let j = i - n + 1; j <= i; j++) m = Math.min(m, a[j]); o[i] = m; } return o; };
+const val = id => Math.max(1, +$(id).value || 1);
+
+/* ---------- AI: k-nearest-neighbour pattern matching ---------- */
+let AIC = {key:"", s:null};
+const aiParams = () => $("#st").value === "ai" ? [Math.max(1, Math.round(sp("nn"))), Math.max(1, Math.round(sp("hz"))), Math.max(50, Math.round(sp("mem")))] : [8, 4, 1000];
+function aiScores(b, k, H, L) {
+  const n = b.length, key = [n, b[0].t, b[n - 1].t, b[n - 1].c, k, H, L].join(":");
+  if (AIC.key === key) return AIC.s;
+  const c = b.map(x => x.c), tr = b.map((x, i) => i ? Math.max(x.h - x.l, Math.abs(x.h - b[i - 1].c), Math.abs(x.l - b[i - 1].c)) : x.h - x.l);
+  const atr = ema(tr, 14), r14 = rsi(c, 14), r9 = rsi(c, 9), e20 = ema(c, 20), e50 = ema(c, 50), F = Array(n).fill(null);
+  for (let i = 5; i < n; i++) { if (atr[i] == null || r14[i] == null || e50[i] == null) continue; const a = atr[i] || 1;
+    F[i] = [(r14[i] - 50) / 20, (r9[i] - 50) / 20, (c[i] - e20[i]) / a / 2, (e20[i] - e50[i]) / a / 3, (c[i] - c[i - 5]) / a / 3]; }
+  const s = Array(n).fill(null);
+  for (let i = 0; i < n; i++) { const f = F[i]; if (!f) continue; const j0 = Math.max(0, i - L), best = [];
+    if (i - H - j0 < 100) continue;                      // need enough closed history to learn from
+    for (let j = j0; j <= i - H; j++) { const g = F[j]; if (!g) continue;
+      let d = 0; for (let q = 0; q < 5; q++) d += Math.log(1 + Math.abs(f[q] - g[q]));   // Lorentzian-style distance
+      if (best.length < k || d < best[best.length - 1][0]) { best.push([d, Math.sign(c[j + H] - c[j])]); best.sort((x, y) => x[0] - y[0]); if (best.length > k) best.pop(); } }
+    if (best.length === k) s[i] = best.reduce((t, x) => t + x[1], 0) / k; }
+  return (AIC = {key, s}).s;
+}
+function aiPanel(i) {
+  const [k, H] = aiParams(), a = aiScores(bars, ...aiParams()), th = $("#st").value === "ai" ? sp("conf") : 0.5, v = a[i], box = $("#ai");
+  if (v == null) { box.innerHTML = '<p class="note">Not enough history before this candle yet. Move the slider right.</p>'; return; }
+  const c = bars.map(x => x.c), e20 = ema(c, 20), e50 = ema(c, 50), r = rsi(c, 14);
+  const label = v >= th ? "Bullish" : v <= -th ? "Bearish" : "Neutral", col = v >= th ? "var(--up)" : v <= -th ? "var(--dn)" : "var(--soft)";
+  const upVotes = Math.round((1 + v) / 2 * k);
+  const hh = (x, a0, a1) => Math.max(...bars.slice(a0, a1).map(q => q[x])), ll = (x, a0, a1) => Math.min(...bars.slice(a0, a1).map(q => q[x]));
+  let struct = "not enough candles";
+  if (i >= 20) { const HH = hh("h", i - 9, i + 1) > hh("h", i - 19, i - 9), HL = ll("l", i - 9, i + 1) > ll("l", i - 19, i - 9);
+    struct = HH && HL ? "higher highs and higher lows (uptrend)" : !HH && !HL ? "lower highs and lower lows (downtrend)" : "mixed (range)"; }
+  // track record: every past call, each made using only data before it
+  let calls = 0, hits = 0, ups = 0, tot = 0;
+  for (let j = 0; j + H < bars.length && j <= i; j++) { if (a[j] == null) continue; const mv = Math.sign(c[j + H] - c[j]); tot++; if (mv > 0) ups++;
+    if (Math.abs(a[j]) >= th) { calls++; if (Math.sign(a[j]) === mv) hits++; } }
+  const reasons = [
+    `${upVotes} of ${k} most similar past setups went up over the next ${H} candles`,
+    e20[i] != null && e50[i] != null ? `EMA 20 is ${e20[i] > e50[i] ? "above" : "below"} EMA 50, and price is ${c[i] > e20[i] ? "above" : "below"} EMA 20` : "EMAs still warming up",
+    `Structure (last 20 candles): ${struct}`,
+    r[i] != null ? `RSI ${r[i].toFixed(0)}${r[i] > 70 ? ": overbought" : r[i] < 30 ? ": oversold" : ""}` : ""
+  ].filter(Boolean);
+  const pct = Math.abs(v) * 100;
+  box.innerHTML = `<div class="ai-head"><span class="ai-bias" style="color:${col}">${label}</span><span class="ai-conf">${fmtD(bars[i].t)} · confidence ${pct.toFixed(0)}%</span></div>
+    <div class="meter"><i style="width:${pct}%;background:${col}"></i></div>
+    <ul>${reasons.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+    <p class="warn">Track record up to this candle: right on ${calls ? (hits / calls * 100).toFixed(0) : "–"}% of ${calls} calls. Price rose ${tot ? (ups / tot * 100).toFixed(0) : "–"}% of the time anyway, so only a hit rate clearly above that (and above 50%) means anything.</p>`;
+}
+
+/* ---------- strategies ---------- */
+const STRATS = {
+  ai:{desc:"Goes long when at least the confidence share of the k most similar past setups went up over the next few candles. Exits when the vote turns negative. Shorts mirror this.", p:[["nn","Neighbours k",8],["hz","Predict candles ahead",4],["conf","Min confidence (0–1)",0.5],["mem","Memory (candles)",1000]]},
+  sma:{desc:"Long while the fast average is above the slow one. With shorts on, short while it is below.", p:[["fast","Fast length",20],["slow","Slow length",50]]},
+  rsi:{desc:"Buy when RSI falls below the low level, exit when it recovers past 50. Shorts: sell above the high level, exit below 50.", p:[["n","RSI length",14],["lo","Buy below",30],["hi","Short above",70]]},
+  don:{desc:"Buy when the close breaks the highest high of the last N candles, exit below the lowest low of the last M. Classic turtle-style trend following.", p:[["n","Entry look-back N",20],["m","Exit look-back M",10]]},
+  bb:{desc:"Buy when the close drops below the lower Bollinger band, exit at the middle band. Shorts: sell above the upper band.", p:[["n","Length",20],["k","Width (std devs)",2]]}
+};
+function renderParams() {
+  const s = STRATS[$("#st").value];
+  $("#params").innerHTML = s.p.map(([k, l, v]) => `<label>${l}<input type="number" id="sp-${k}" value="${v}" step="${k === "k" ? 0.5 : k === "conf" ? 0.1 : 1}" min="${k === "conf" ? 0 : 1}"></label>`).join("");
+  $("#stdesc").textContent = s.desc;
+  $("#params").querySelectorAll("input").forEach(el => el.oninput = runAll);
+}
+const sp = k => +$("#sp-" + k).value;
+function signals(b) {
+  const c = b.map(x => x.c), n = b.length, sig = Array(n).fill(0), sh = $("#shorts").checked, st = $("#st").value;
+  if (st === "ai") { const a = aiScores(b, ...aiParams()), th = sp("conf"); let pos = 0;
+    for (let i = 0; i < n; i++) { const v = a[i]; if (v == null) continue;
+      if (pos === 0) { if (v >= th) pos = 1; else if (sh && v <= -th) pos = -1; }
+      else if (pos === 1 && v < 0) pos = 0; else if (pos === -1 && v > 0) pos = 0;
+      sig[i] = pos; } }
+  else if (st === "sma") { const f = sma(c, Math.round(sp("fast"))), s = sma(c, Math.round(sp("slow")));
+    for (let i = 0; i < n; i++) if (f[i] != null && s[i] != null) sig[i] = f[i] > s[i] ? 1 : sh ? -1 : 0; }
+  else if (st === "rsi") { const r = rsi(c, Math.round(sp("n"))); let pos = 0;
+    for (let i = 0; i < n; i++) { if (r[i] == null) continue;
+      if (pos === 0) { if (r[i] < sp("lo")) pos = 1; else if (sh && r[i] > sp("hi")) pos = -1; }
+      else if (pos === 1 && r[i] > 50) pos = 0; else if (pos === -1 && r[i] < 50) pos = 0;
+      sig[i] = pos; } }
+  else if (st === "don") { const hh = highest(b.map(x => x.h), Math.round(sp("n"))), ll = lowest(b.map(x => x.l), Math.round(sp("m"))), lo = lowest(b.map(x => x.l), Math.round(sp("n"))), hx = highest(b.map(x => x.h), Math.round(sp("m"))); let pos = 0;
+    for (let i = 1; i < n; i++) { if (hh[i - 1] == null || ll[i - 1] == null) continue;
+      if (pos === 0) { if (c[i] > hh[i - 1]) pos = 1; else if (sh && c[i] < lo[i - 1]) pos = -1; }
+      else if (pos === 1 && c[i] < ll[i - 1]) pos = 0; else if (pos === -1 && c[i] > hx[i - 1]) pos = 0;
+      sig[i] = pos; } }
+  else { const m = sma(c, Math.round(sp("n"))), sd = stdev(c, Math.round(sp("n"))), k = sp("k"); let pos = 0;
+    for (let i = 0; i < n; i++) { if (m[i] == null) continue; const up = m[i] + k * sd[i], dn = m[i] - k * sd[i];
+      if (pos === 0) { if (c[i] < dn) pos = 1; else if (sh && c[i] > up) pos = -1; }
+      else if (pos === 1 && c[i] >= m[i]) pos = 0; else if (pos === -1 && c[i] <= m[i]) pos = 0;
+      sig[i] = pos; } }
+  return sig;
+}
+function backtest(b, sig) {
+  const n = b.length, cost = (+$("#comm").value + +$("#slip").value) / 100, eq = Array(n).fill(1), trades = [];
+  let e = 1, pos = 0, ref = 0, tr = null, inPos = 0;
+  for (let i = 1; i < n; i++) {
+    const tgt = sig[i - 1];
+    if (tgt !== pos) {
+      if (pos !== 0) { e *= 1 + pos * (b[i].o / ref - 1); e *= 1 - cost; tr.x = i; tr.xp = b[i].o; tr.r = pos * (tr.xp / tr.ep - 1) - 2 * cost; trades.push(tr); pos = 0; }
+      if (tgt !== 0) { e *= 1 - cost; pos = tgt; ref = b[i].o; tr = {d:tgt, e:i, ep:b[i].o}; }
+    }
+    if (pos !== 0) { e *= 1 + pos * (b[i].c / ref - 1); ref = b[i].c; inPos++; }
+    eq[i] = e;
+  }
+  if (pos !== 0) { tr.x = n - 1; tr.xp = b[n - 1].c; tr.r = pos * (tr.xp / tr.ep - 1) - cost; tr.open = true; trades.push(tr); }
+  return {eq, trades, exposure:inPos / (n - 1)};
+}
+function stats(b, eq, trades, a, z) {
+  let peak = eq[a], dd = 0; const rets = [];
+  for (let i = a + 1; i <= z; i++) { peak = Math.max(peak, eq[i]); dd = Math.min(dd, eq[i] / peak - 1); rets.push(eq[i] / eq[i - 1] - 1); }
+  const m = rets.reduce((s, x) => s + x, 0) / rets.length, sd = Math.sqrt(rets.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, rets.length - 1));
+  const tt = trades.filter(t => t.e >= a && t.e <= z), w = tt.filter(t => t.r > 0), l = tt.filter(t => t.r <= 0);
+  const gw = w.reduce((s, t) => s + t.r, 0), gl = -l.reduce((s, t) => s + t.r, 0);
+  const yrs = (b[z].t - b[a].t) / (365.25 * 86400);
+  return {ret:eq[z] / eq[a] - 1, bh:b[z].c / b[a].c - 1, cagr:yrs > 0 ? (eq[z] / eq[a]) ** (1 / yrs) - 1 : 0, dd, sharpe:sd ? m / sd * Math.sqrt(ppy) : 0,
+    n:tt.length, win:tt.length ? w.length / tt.length : 0, pf:gl ? gw / gl : (gw ? Infinity : 0)};
+}
+
+/* ---------- results UI ---------- */
+let BT = null;
+function runAll() {
+  if (!bars.length) return;
+  const sig = signals(bars); BT = backtest(bars, sig);
+  const n = bars.length, s = Math.floor(n * .7), all = stats(bars, BT.eq, BT.trades, 0, n - 1), is = stats(bars, BT.eq, BT.trades, 0, s), oos = stats(bars, BT.eq, BT.trades, s, n - 1);
+  const cls = v => v >= 0 ? "pos" : "neg";
+  const tiles = [["Strategy", fmtP(all.ret), cls(all.ret)], ["Buy & hold", fmtP(all.bh), cls(all.bh)], ["Per year", fmtP(all.cagr), cls(all.cagr)],
+    ["Max drawdown", fmtP(all.dd), "neg"], ["Sharpe", all.sharpe.toFixed(2), cls(all.sharpe)], ["Trades", String(all.n), ""],
+    ["Win rate", (all.win * 100).toFixed(0) + "%", ""], ["Profit factor", isFinite(all.pf) ? all.pf.toFixed(2) : "∞", all.pf >= 1 ? "pos" : "neg"], ["Time in market", (BT.exposure * 100).toFixed(0) + "%", ""]];
+  $("#tiles").innerHTML = tiles.map(t => `<div class="tile"><span>${t[0]}</span><b class="${t[2]}">${t[1]}</b></div>`).join("");
+  const row = (name, x) => `<tr><td>${name}</td><td class="${cls(x.ret)}">${fmtP(x.ret)}</td><td>${fmtP(x.bh)}</td><td>${fmtP(x.dd)}</td><td>${x.n}</td><td>${x.sharpe.toFixed(2)}</td></tr>`;
+  $("#split").innerHTML = `<thead><tr><th>Period</th><th>Strategy</th><th>Hold</th><th>Max DD</th><th>Trades</th><th>Sharpe</th></tr></thead><tbody>${row("First 70%", is)}${row("Last 30% (test)", oos)}</tbody>`;
+  let v;
+  if (all.n < 30) v = `Only ${all.n} trades: too few to judge. Treat this as a demo, not evidence.`;
+  else if (oos.ret < oos.bh && is.ret > is.bh) v = "Beat buy-and-hold in the first 70% but not in the out-of-sample test. That pattern usually means the rule was fitted to the past.";
+  else if (oos.ret > oos.bh && oos.sharpe > 0.5) v = "Held up in the out-of-sample test. Still check other stocks and time periods before trusting it.";
+  else v = "Did not clearly beat buy-and-hold. Most simple rules don't, especially after costs.";
+  $("#verdict").textContent = v;
+  const last = BT.trades.slice(-15).reverse();
+  $("#trades").innerHTML = `<thead><tr><th>Entry</th><th>Side</th><th>Entry px</th><th>Exit px</th><th>Return</th></tr></thead><tbody>` +
+    (last.length ? last.map(t => `<tr><td>${fmtD(bars[t.e].t)}</td><td class="${t.d > 0 ? "pos" : "neg"}">${t.d > 0 ? "Long" : "Short"}</td><td>${t.ep.toFixed(2)}</td><td>${t.xp.toFixed(2)}${t.open ? " (open)" : ""}</td><td class="${cls(t.r)}">${fmtP(t.r)}</td></tr>`).join("") : `<tr><td colspan="5">No trades with these settings.</td></tr>`) + "</tbody>";
+  drawEq(); build3D();
+}
+function drawEq() {
+  const cv = $("#eq"), W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(devicePixelRatio, 2);
+  if (!W || !BT) return;
+  cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const n = bars.length, bh = bars.map(b => b.c / bars[0].c), eq = BT.eq, lo = Math.min(...eq, ...bh), hi = Math.max(...eq, ...bh);
+  const X = i => 8 + i / (n - 1) * (W - 16), Y = v => H - 18 - (v - lo) / (hi - lo || 1) * (H - 36), s = Math.floor(n * .7);
+  g.fillStyle = "rgba(255,176,32,.07)"; g.fillRect(X(s), 0, W - X(s), H);
+  g.strokeStyle = "#1f2a36"; g.beginPath(); g.moveTo(8, Y(1)); g.lineTo(W - 8, Y(1)); g.stroke();
+  const line = (a, col) => { g.strokeStyle = col; g.lineWidth = 1.6; g.beginPath(); a.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))); g.stroke(); };
+  line(bh, "#93a1b0"); line(eq, "#ffb020");
+  g.fillStyle = "#93a1b0"; g.font = "11px Inter, sans-serif";
+  g.fillText(fmtD(bars[0].t), 8, H - 4); const r = fmtD(bars[n - 1].t); g.fillText(r, W - 8 - g.measureText(r).width, H - 4);
+}
+new ResizeObserver(drawEq).observe($("#eq"));
+
+/* ---------- 3D ---------- */
+const canvas = $("#c");
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor(0x07090c);
+const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0x07090c, 120, 260);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 600);
+scene.add(new THREE.AmbientLight(0xffffff, .55));
+const sun = new THREE.DirectionalLight(0xffffff, .8); sun.position.set(40, 80, 60); scene.add(sun);
+let group = new THREE.Group(); scene.add(group);
+let picks = [], WIN = {i0:0, i1:0};
+const selBox = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1, 1.2), new THREE.MeshBasicMaterial({color:0xffb020, wireframe:true}));
+const M = {up:new THREE.MeshStandardMaterial({color:0x22d39b, roughness:.4}), dn:new THREE.MeshStandardMaterial({color:0xff5466, roughness:.4}),
+  upV:new THREE.MeshStandardMaterial({color:0x22d39b, transparent:true, opacity:.25}), dnV:new THREE.MeshStandardMaterial({color:0xff5466, transparent:true, opacity:.25}),
+  aiUp:new THREE.MeshBasicMaterial({color:0x22d39b, transparent:true, opacity:.7}), aiDn:new THREE.MeshBasicMaterial({color:0xff5466, transparent:true, opacity:.7}), aiNo:new THREE.MeshBasicMaterial({color:0x3a4654, transparent:true, opacity:.5}),
+  wall:new THREE.MeshBasicMaterial({color:0x0e1319, transparent:true, opacity:.75, side:THREE.DoubleSide})};
+const IND = {};
+function build3D() {
+  scene.remove(group); group.traverse(o => { if (o.geometry && o !== selBox) o.geometry.dispose(); });
+  group = new THREE.Group(); scene.add(group); picks = [];
+  const w = +$("#win").value, n = bars.length; $("#pan").max = Math.max(0, n - w);
+  const i0 = Math.min(+$("#pan").value, Math.max(0, n - w)), i1 = Math.min(n - 1, i0 + w - 1); WIN = {i0, i1};
+  $("#range").textContent = fmtD(bars[i0].t) + " → " + fmtD(bars[i1].t);
+  const c = bars.map(b => b.c);
+  IND.sma = $("#i-sma").checked ? sma(c, val("#p-sma")) : null;
+  IND.ema = $("#i-ema").checked ? ema(c, val("#p-ema")) : null;
+  if ($("#i-bb").checked) { const m = sma(c, val("#p-bb")), sd = stdev(c, val("#p-bb")), k = +$("#p-bbk").value || 2; IND.bb = [m.map((x, i) => x == null ? null : x + k * sd[i]), m, m.map((x, i) => x == null ? null : x - k * sd[i])]; } else IND.bb = null;
+  IND.rsi = $("#i-rsi").checked ? rsi(c, val("#p-rsi")) : null;
+  const seg = bars.slice(i0, i1 + 1); let hi = Math.max(...seg.map(b => b.h)), lo = Math.min(...seg.map(b => b.l));
+  const span = 50, step = 1.1, cnt = i1 - i0 + 1, X = i => (i - i0 - cnt / 2) * step, Y = v => (v - lo) / (hi - lo || 1) * span - span / 2, floor = -span / 2 - 2;
+  const maxV = Math.max(1, ...seg.map(b => b.v));
+  for (let i = i0; i <= i1; i++) { const d = bars[i], up = d.c >= d.o;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(.8, Math.max(.15, Math.abs(Y(d.c) - Y(d.o))), .8), up ? M.up : M.dn);
+    body.position.set(X(i), (Y(d.o) + Y(d.c)) / 2, 0); body.userData.i = i;
+    const wick = new THREE.Mesh(new THREE.BoxGeometry(.12, Math.max(.1, Y(d.h) - Y(d.l)), .12), up ? M.up : M.dn);
+    wick.position.set(X(i), (Y(d.h) + Y(d.l)) / 2, 0); wick.userData.i = i;
+    group.add(body, wick); picks.push(body, wick);
+    if ($("#i-vol").checked && d.v) { const vh = d.v / maxV * 14, vb = new THREE.Mesh(new THREE.BoxGeometry(.8, vh, .8), up ? M.upV : M.dnV); vb.position.set(X(i), floor + vh / 2, -7); vb.userData.i = i; group.add(vb); picks.push(vb); }
+  }
+  if ($("#i-ai").checked) { const a = aiScores(bars, ...aiParams()), th = $("#st").value === "ai" ? sp("conf") : 0.5;
+    for (let i = i0; i <= i1; i++) { const v = a[i]; if (v == null) continue;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(1.05, .5, 2.2), v >= th ? M.aiUp : v <= -th ? M.aiDn : M.aiNo);
+      m.position.set(X(i), floor + .25, 4); m.userData.i = i; group.add(m); picks.push(m); } }
+  aiPanel(i1);
+  const line = (arr, col, yf, z) => { const pts = []; for (let i = i0; i <= i1; i++) if (arr[i] != null) pts.push(new THREE.Vector3(X(i), yf(arr[i]), z)); if (pts.length > 1) group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color:col}))); };
+  const clampY = v => Math.max(-span / 2 - 6, Math.min(span / 2 + 6, Y(v)));
+  if (IND.sma) line(IND.sma, 0x6aa8ff, clampY, 0);
+  if (IND.ema) line(IND.ema, 0xffb020, clampY, 0);
+  if (IND.bb) IND.bb.forEach(a => line(a, 0xb4a7ff, clampY, 0));
+  if (IND.rsi) { const zr = -16, ry = v => floor + 4 + v / 100 * (span - 4);
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(cnt * step + 4, span), M.wall); wall.position.set(0, floor + 4 + (span - 4) / 2, zr - .2); group.add(wall);
+    [30, 70].forEach(lv => line(Array(n).fill(lv), 0x5a4a20, ry, zr - .1));
+    line(IND.rsi, 0xf08fb0, ry, zr); }
+  if (BT) BT.trades.forEach(t => {
+    if (t.e >= i0 && t.e <= i1) { const cone = new THREE.Mesh(new THREE.ConeGeometry(.6, 1.6, 16), new THREE.MeshBasicMaterial({color:t.d > 0 ? 0x22d39b : 0xff5466}));
+      if (t.d > 0) cone.position.set(X(t.e), Y(bars[t.e].l) - 2, .9); else { cone.rotation.z = Math.PI; cone.position.set(X(t.e), Y(bars[t.e].h) + 2, .9); } group.add(cone); }
+    if (t.x >= i0 && t.x <= i1 && !t.open) { const s = new THREE.Mesh(new THREE.SphereGeometry(.45, 12, 12), new THREE.MeshBasicMaterial({color:0xffb020})); s.position.set(X(t.x), Y(t.xp), .9); group.add(s); } });
+  const grid = new THREE.GridHelper(cnt * step + 10, Math.round(cnt / 5), 0x1f2a36, 0x1f2a36); grid.position.y = floor; group.add(grid);
+  selBox.visible = false; group.add(selBox);
+  const L = [["SMA " + val("#p-sma"), "#6aa8ff", IND.sma], ["EMA " + val("#p-ema"), "#ffb020", IND.ema], ["Bollinger", "#b4a7ff", IND.bb], ["RSI (back wall)", "#f08fb0", IND.rsi], ["AI ribbon (front floor)", "#22d39b", $("#i-ai").checked], ["Trade entry ▲▼ / exit ●", "#22d39b", BT && BT.trades.length]];
+  $("#legend").innerHTML = L.filter(x => x[2]).map(x => `<span style="--c:${x[1]}">${esc(x[0])}</span>`).join("");
+  if (!view.set) { view.r = Math.max(80, cnt * .8); view.set = true; }
+}
+["#i-ai", "#i-sma", "#i-ema", "#i-bb", "#i-rsi", "#i-vol", "#p-sma", "#p-ema", "#p-bb", "#p-bbk", "#p-rsi", "#win", "#pan"].forEach(id => $(id).addEventListener("input", build3D));
+["#comm", "#slip", "#shorts"].forEach(id => $(id).addEventListener("input", runAll));
+$("#st").onchange = () => { renderParams(); runAll(); };
+
+/* orbit controls */
+const view = {theta:.55, phi:1.15, r:110, set:false};
+let spin = false;
+const place = () => { camera.position.set(view.r * Math.sin(view.phi) * Math.sin(view.theta), view.r * Math.cos(view.phi), view.r * Math.sin(view.phi) * Math.cos(view.theta)); camera.lookAt(0, -4, -4); };
+const pts = new Map(); let pinch0 = 0, moved = 0;
+canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x:e.clientX, y:e.clientY}); moved = 0; });
+canvas.addEventListener("pointermove", e => {
+  if (!pts.has(e.pointerId)) { pick(e); return; }
+  const p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y; pts.set(e.pointerId, {x:e.clientX, y:e.clientY}); moved += Math.abs(dx) + Math.abs(dy);
+  if (pts.size === 1) { view.theta -= dx * .006; view.phi = Math.min(1.5, Math.max(.2, view.phi - dy * .006)); }
+  else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0) view.r = Math.min(320, Math.max(25, view.r * pinch0 / d)); pinch0 = d; }
+});
+const up = e => { pts.delete(e.pointerId); pinch0 = 0; if (moved < 6) pick(e); };
+canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+canvas.addEventListener("wheel", e => { e.preventDefault(); view.r = Math.min(320, Math.max(25, view.r * (1 + Math.sign(e.deltaY) * .08))); }, {passive:false});
+$("#spin").onclick = () => { spin = !spin; $("#spin").setAttribute("aria-pressed", spin); };
+$("#reset").onclick = () => { view.theta = .55; view.phi = 1.15; view.r = Math.max(80, (WIN.i1 - WIN.i0 + 1) * .8); };
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pick(e) {
+  const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera); const hit = ray.intersectObjects(picks)[0]; if (!hit) return;
+  const i = hit.object.userData.i, d = bars[i], body = picks.find(o => o.userData.i === i);
+  selBox.visible = true; selBox.position.copy(body.position); selBox.scale.y = body.geometry.parameters.height + .4;
+  const rows = [["Open", d.o.toFixed(2)], ["High", d.h.toFixed(2)], ["Low", d.l.toFixed(2)], ["Close", d.c.toFixed(2)], ["Change", ((d.c / d.o - 1) * 100).toFixed(2) + "%"]];
+  if (d.v) rows.push(["Volume", Math.round(d.v).toLocaleString("en-AU")]);
+  if (IND.sma && IND.sma[i] != null) rows.push(["SMA", IND.sma[i].toFixed(2)]);
+  if (IND.ema && IND.ema[i] != null) rows.push(["EMA", IND.ema[i].toFixed(2)]);
+  if (IND.rsi && IND.rsi[i] != null) rows.push(["RSI", IND.rsi[i].toFixed(1)]);
+  { const a = aiScores(bars, ...aiParams()); if (a[i] != null) rows.push(["AI vote", (a[i] > 0 ? "+" : "") + (a[i] * 100).toFixed(0) + "%"]); }
+  aiPanel(i);
+  const read = $("#read"); read.innerHTML = "";
+  const b = document.createElement("b"); b.textContent = fmtD(d.t); read.appendChild(b);
+  rows.forEach(([k, v]) => { const row = document.createElement("div"); row.className = "row"; const a = document.createElement("span"); a.textContent = k; const c2 = document.createElement("span"); c2.className = "num"; c2.textContent = v; row.append(a, c2); read.appendChild(row); });
+}
+const resize = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+new ResizeObserver(resize).observe(canvas);
+const loop = () => { if (spin && !pts.size) view.theta += .0015; place(); renderer.render(scene, camera); requestAnimationFrame(loop); };
+
+renderParams();
+setDataset("aapl");
+loop();
+}
+</script>
+</body>
+</html>

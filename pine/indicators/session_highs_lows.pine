@@ -1,0 +1,210 @@
+// For personal research and education. It does not place orders.
+//@version=6
+indicator("Session Highs & Lows (Asia / London / New York)", shorttitle = "Sessions H/L", overlay = true,
+     max_lines_count = 500, max_labels_count = 500, max_boxes_count = 500)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Draws the high and low of each Asia, London and New York session, extends them
+// to the right until that session starts again, and shows today's session times
+// in Brisbane time. Each session is defined in its own city's time zone, so
+// daylight-saving changes in London and New York are handled automatically.
+// Use an intraday chart (1–60 minutes).
+// ─────────────────────────────────────────────────────────────────────────────
+
+grp = "Session definitions"
+preset = input.string("Exchange hours", "Preset", options = ["Exchange hours", "ICT ranges (New York time)", "Custom"], group = grp,
+     tooltip = "Exchange hours: Tokyo 09:00–15:00, London 08:00–16:30, New York 09:30–16:00, each in local time.\nICT ranges: Asia 20:00–00:00, London 02:00–05:00, New York 07:00–10:00, all New York time.\nCustom: use the fields below.")
+cA   = input.session("0900-1500", "Custom Asia", group = grp, inline = "a")
+cAtz = input.string("Asia/Tokyo", "zone", group = grp, inline = "a")
+cL   = input.session("0800-1630", "Custom London", group = grp, inline = "l")
+cLtz = input.string("Europe/London", "zone", group = grp, inline = "l")
+cN   = input.session("0930-1600", "Custom New York", group = grp, inline = "n")
+cNtz = input.string("America/New_York", "zone", group = grp, inline = "n")
+
+grpD = "Display"
+showA   = input.bool(true, "Asia", group = grpD, inline = "sa")
+colA    = input.color(#e8c46a, "", group = grpD, inline = "sa")
+showL   = input.bool(true, "London", group = grpD, inline = "sl")
+colL    = input.color(#7fd1c7, "", group = grpD, inline = "sl")
+showN   = input.bool(true, "New York", group = grpD, inline = "sn")
+colN    = input.color(#b4a7ff, "", group = grpD, inline = "sn")
+extendR = input.bool(true, "Extend levels until the same session starts again", group = grpD)
+showBox = input.bool(true, "Shade the session range", group = grpD)
+boxT    = input.int(90, "Shading transparency", minval = 0, maxval = 100, group = grpD)
+lineW   = input.int(1, "Line width", minval = 1, maxval = 4, group = grpD)
+keep    = input.int(5, "Sessions to keep on chart (each)", minval = 1, maxval = 40, group = grpD)
+showTbl = input.bool(true, "Show Brisbane times table", group = grpD)
+
+ict = preset == "ICT ranges (New York time)"
+cus = preset == "Custom"
+sA  = cus ? cA : ict ? "2000-0000" : "0900-1500"
+tzA = cus ? cAtz : ict ? "America/New_York" : "Asia/Tokyo"
+sL  = cus ? cL : ict ? "0200-0500" : "0800-1630"
+tzL = cus ? cLtz : ict ? "America/New_York" : "Europe/London"
+sN  = cus ? cN : ict ? "0700-1000" : "0930-1600"
+tzN = cus ? cNtz : ict ? "America/New_York" : "America/New_York"
+
+inSess(string s, string tz) =>
+    not na(time(timeframe.period, s + ":1234567", tz))
+
+// ── Session object ───────────────────────────────────────────────────────────
+type Sess
+    string        name
+    color         col
+    bool          active = false
+    float         hi     = na
+    float         lo     = na
+    float         lastHi = na
+    float         lastLo = na
+    line          hiLine
+    line          loLine
+    label         hiLbl
+    label         loLbl
+    box           bx
+    array<line>   lines
+    array<label>  lbls
+    array<box>    bxs
+
+newSess(string name, color col) =>
+    Sess.new(name, col, lines = array.new<line>(), lbls = array.new<label>(), bxs = array.new<box>())
+
+method run(Sess s, bool inNow) =>
+    if inNow and not s.active
+        // Session starts: open new levels.
+        s.active := true
+        s.hi := high
+        s.lo := low
+        s.hiLine := line.new(bar_index, high, bar_index, high, color = s.col, width = lineW)
+        s.loLine := line.new(bar_index, low, bar_index, low, color = s.col, width = lineW)
+        s.hiLbl  := label.new(bar_index, high, "", style = label.style_label_down, color = color.new(color.black, 100), textcolor = s.col, size = size.small)
+        s.loLbl  := label.new(bar_index, low, "", style = label.style_label_up, color = color.new(color.black, 100), textcolor = s.col, size = size.small)
+        s.lines.push(s.hiLine)
+        s.lines.push(s.loLine)
+        s.lbls.push(s.hiLbl)
+        s.lbls.push(s.loLbl)
+        if showBox
+            s.bx := box.new(bar_index, high, bar_index, low, border_color = color.new(s.col, 100), bgcolor = color.new(s.col, boxT))
+            s.bxs.push(s.bx)
+        while s.lines.size() > keep * 2
+            s.lines.shift().delete()
+        while s.lbls.size() > keep * 2
+            s.lbls.shift().delete()
+        while s.bxs.size() > keep
+            s.bxs.shift().delete()
+    else if inNow and s.active
+        // Session continues: track the running high and low.
+        if high > s.hi
+            s.hi := high
+            s.hiLine.set_y1(high)
+            s.hiLine.set_y2(high)
+            s.hiLbl.set_xy(bar_index, high)
+        if low < s.lo
+            s.lo := low
+            s.loLine.set_y1(low)
+            s.loLine.set_y2(low)
+            s.loLbl.set_xy(bar_index, low)
+        s.hiLine.set_x2(bar_index)
+        s.loLine.set_x2(bar_index)
+        if not na(s.bx)
+            s.bx.set_right(bar_index)
+            s.bx.set_top(s.hi)
+            s.bx.set_bottom(s.lo)
+    else if not inNow and s.active
+        // Session has ended: its levels become the "last completed" levels.
+        s.active := false
+        s.lastHi := s.hi
+        s.lastLo := s.lo
+    if not s.active and extendR and not na(s.hiLine)
+        s.hiLine.set_x2(bar_index)
+        s.loLine.set_x2(bar_index)
+
+// Alert when a bar closes beyond the last completed session's high or low.
+method checkBreak(Sess s) =>
+    if barstate.isconfirmed and not na(s.lastHi)
+        if close > s.lastHi and close[1] <= s.lastHi
+            alert(syminfo.ticker + ": closed above the last " + s.name + " high " + str.tostring(s.lastHi, format.mintick), alert.freq_once_per_bar_close)
+        if close < s.lastLo and close[1] >= s.lastLo
+            alert(syminfo.ticker + ": closed below the last " + s.name + " low " + str.tostring(s.lastLo, format.mintick), alert.freq_once_per_bar_close)
+
+var Sess asia   = newSess("Asia", colA)
+var Sess london = newSess("London", colL)
+var Sess ny     = newSess("NY", colN)
+var array<Sess> allS = array.new<Sess>()
+if barstate.isfirst
+    allS.push(asia)
+    allS.push(london)
+    allS.push(ny)
+
+// When two sessions share the same high (or low) bar, for example during the
+// London/New York overlap, their labels would print on top of each other.
+// Merge them into one label such as "London/NY H 21405.25".
+sameSpot(label a, label b) =>
+    not na(a) and not na(b) and a.get_x() == b.get_x() and math.abs(a.get_y() - b.get_y()) <= syminfo.mintick * 0.5
+
+fixLabels(array<Sess> ss) =>
+    for k = 0 to 1
+        isHi = k == 0
+        for i = 0 to ss.size() - 1
+            si = ss.get(i)
+            li = isHi ? si.hiLbl : si.loLbl
+            if not na(li)
+                hidden = false
+                names = si.name
+                for j = 0 to ss.size() - 1
+                    if j != i
+                        sj = ss.get(j)
+                        lj = isHi ? sj.hiLbl : sj.loLbl
+                        if sameSpot(li, lj)
+                            if j < i
+                                hidden := true
+                            else
+                                names += "/" + sj.name
+                lvl = isHi ? si.hi : si.lo
+                li.set_text(hidden ? "" : names + (isHi ? " H " : " L ") + str.tostring(lvl, format.mintick))
+
+inA = inSess(sA, tzA)
+inL = inSess(sL, tzL)
+inN = inSess(sN, tzN)
+if showA
+    asia.run(inA)
+if showL
+    london.run(inL)
+if showN
+    ny.run(inN)
+fixLabels(allS)
+asia.checkBreak()
+london.checkBreak()
+ny.checkBreak()
+
+// Shade-free background hint so you can see which session is active.
+bgcolor(showA and inA ? color.new(colA, 97) : na, title = "Asia active")
+bgcolor(showL and inL ? color.new(colL, 97) : na, title = "London active")
+bgcolor(showN and inN ? color.new(colN, 97) : na, title = "NY active")
+
+// ── Brisbane times table ────────────────────────────────────────────────────
+brisTimes(string s, string tz) =>
+    sh = int(str.tonumber(str.substring(s, 0, 2)))
+    sm = int(str.tonumber(str.substring(s, 2, 4)))
+    eh = int(str.tonumber(str.substring(s, 5, 7)))
+    em = int(str.tonumber(str.substring(s, 7, 9)))
+    y  = year(timenow, tz)
+    mo = month(timenow, tz)
+    d  = dayofmonth(timenow, tz)
+    t0 = timestamp(tz, y, mo, d, sh, sm)
+    t1 = timestamp(tz, y, mo, d, eh, em)
+    t1 := t1 <= t0 ? t1 + 86400000 : t1
+    str.format_time(t0, "HH:mm", "Australia/Brisbane") + " – " + str.format_time(t1, "HH:mm", "Australia/Brisbane")
+
+var table tb = table.new(position.bottom_right, 2, 5, bgcolor = color.new(#10131a, 10), border_color = color.new(#2a3242, 0), border_width = 1)
+if showTbl and barstate.islast
+    mc = color.new(#7d8799, 0)
+    table.cell(tb, 0, 0, "Session", text_color = mc, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 1, 0, "Brisbane time (AEST)", text_color = mc, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 0, 1, "Asia", text_color = colA, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 1, 1, brisTimes(sA, tzA), text_color = colA, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 0, 2, "London", text_color = colL, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 1, 2, brisTimes(sL, tzL), text_color = colL, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 0, 3, "New York", text_color = colN, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 1, 3, brisTimes(sN, tzN), text_color = colN, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 0, 4, timeframe.in_seconds() > 3600 ? "Use a 1–60 min chart" : preset, text_color = mc, text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 1, 4, "Times update for daylight saving", text_color = mc, text_size = size.small, text_halign = text.align_left)

@@ -1,0 +1,131 @@
+// For personal research and education. It does not place orders.
+//@version=6
+indicator("Hour-of-Day Drift Study (European-open drift test)", shorttitle = "Drift Study", overlay = true)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// WHAT IT DOES
+// Use on MNQ1! (or NQ1!) on the 1-HOUR chart. Scroll back to load as much
+// history as possible (free plan: about 5,000 bars ≈ 7–8 months).
+// For every hour of the day (New York time) it measures the average move of
+// that 1-hour candle (close − open, in index points), how often it was up, and a
+// t-stat (how sure we can be that the average isn't just luck: |t| > 2 is the
+// usual bar). It repeats this for days after the US cash session closed DOWN,
+// and after a big US sell-off. That is the condition the NY Fed paper says
+// matters most.
+// The paper's window is 02:00–03:00 New York time (row "02"), which is
+// 17:00–18:00 Brisbane in the northern winter.
+// ═════════════════════════════════════════════════════════════════════════════
+
+costPts = input.float(1.25, "Round-trip cost (points)", minval = 0, step = 0.25,
+     tooltip = "MNQ: about $1.24 fees + 1 tick slippage each side ≈ 1.25 points ($2.50). Shown in the 'Net' column.")
+bigDn   = input.float(1.0, "Big sell-off = US day down more than (%)", minval = 0.1, step = 0.1)
+hiHour  = input.int(2, "Highlight New York hour", minval = 0, maxval = 23)
+showBg  = input.bool(true, "Shade the highlighted hour on the chart")
+tPos    = input.string("Top right", "Table position", options = ["Top right", "Bottom right", "Top left", "Bottom left"])
+
+if barstate.isfirst and timeframe.in_seconds() != 3600
+    runtime.error("Put this on the 1-hour chart.")
+
+// Per-hour accumulators: A = all days, D = after US down day, B = after big US sell-off
+var array<int>    nA = array.new_int(24, 0)
+var array<float>  sA = array.new_float(24, 0.0)
+var array<float>  qA = array.new_float(24, 0.0)
+var array<int>    uA = array.new_int(24, 0)
+var array<int>    nD = array.new_int(24, 0)
+var array<float>  sD = array.new_float(24, 0.0)
+var array<float>  qD = array.new_float(24, 0.0)
+var array<int>    nB = array.new_int(24, 0)
+var array<float>  sB = array.new_float(24, 0.0)
+var array<float>  qB = array.new_float(24, 0.0)
+var array<string> bris = array.new_string(24, "")
+
+var float lastUsClose = na
+var float usRet       = na
+var int   firstT      = na
+
+h = hour(time, "America/New_York")
+r = close - open
+
+if barstate.isconfirmed
+    if na(firstT)
+        firstT := time
+    bris.set(h, str.format_time(time, "HH:mm", "Australia/Brisbane"))
+    nA.set(h, nA.get(h) + 1)
+    sA.set(h, sA.get(h) + r)
+    qA.set(h, qA.get(h) + r * r)
+    if r > 0
+        uA.set(h, uA.get(h) + 1)
+    if not na(usRet) and usRet < 0
+        nD.set(h, nD.get(h) + 1)
+        sD.set(h, sD.get(h) + r)
+        qD.set(h, qD.get(h) + r * r)
+    if not na(usRet) and usRet <= -bigDn
+        nB.set(h, nB.get(h) + 1)
+        sB.set(h, sB.get(h) + r)
+        qB.set(h, qB.get(h) + r * r)
+    // The 15:00 candle closes at 16:00 New York = US cash close. Update the condition AFTER using it.
+    if h == 15
+        if not na(lastUsClose)
+            usRet := (close / lastUsClose - 1) * 100
+        lastUsClose := close
+
+bgcolor(showBg and h == hiHour ? color.new(#e8c46a, 88) : na, title = "Highlighted hour")
+
+tstat(float s, float q, int n) =>
+    float t = na
+    if n > 2
+        m = s / n
+        v = (q - n * m * m) / (n - 1)
+        if v > 0
+            t := m / math.sqrt(v / n)
+    t
+
+fmtPts(float x) =>
+    na(x) ? "–" : str.tostring(x, "+#0.0;-#0.0")
+
+fmtT(float x) =>
+    na(x) ? "–" : str.tostring(x, "+#0.0;-#0.0")
+
+colFor(float mean, float t) =>
+    na(mean) ? color.gray : math.abs(nz(t)) >= 2 ? (mean > 0 ? #22c55e : #ef4444) : (mean > 0 ? color.new(#22c55e, 45) : color.new(#ef4444, 45))
+
+pos = tPos == "Top right" ? position.top_right : tPos == "Bottom right" ? position.bottom_right : tPos == "Top left" ? position.top_left : position.bottom_left
+var table tb = table.new(pos, 11, 27, bgcolor = color.new(#10131a, 5), border_color = color.new(#2a3242, 0), border_width = 1)
+
+if barstate.isfirst
+    table.merge_cells(tb, 0, 0, 10, 0)
+    table.merge_cells(tb, 0, 26, 10, 26)
+
+if barstate.islast
+    mc = color.new(#7d8799, 0)
+    tc = color.new(#d7dce5, 0)
+    table.cell(tb, 0, 0, "Hour-of-day study · " + syminfo.ticker + " · " + str.format_time(firstT, "d MMM yyyy", "Australia/Brisbane") + " → " + str.format_time(time, "d MMM yyyy", "Australia/Brisbane") + " · bright = |t| ≥ 2 (probably not luck)",
+         text_color = mc, text_size = size.small, text_halign = text.align_left)
+    heads = array.from("NY hr", "Brisbane", "Days", "Avg pts", "% up", "t", "Net pts", "After US down: avg", "t", "After big drop: avg", "days")
+    for c = 0 to 10
+        table.cell(tb, c, 1, heads.get(c), text_color = mc, text_size = size.tiny)
+    for k = 0 to 23
+        n  = nA.get(k)
+        m  = n > 0 ? sA.get(k) / n : na
+        t  = tstat(sA.get(k), qA.get(k), n)
+        nd = nD.get(k)
+        md = nd > 0 ? sD.get(k) / nd : na
+        td = tstat(sD.get(k), qD.get(k), nd)
+        nb = nB.get(k)
+        mb = nb > 0 ? sB.get(k) / nb : na
+        tb_ = tstat(sB.get(k), qB.get(k), nb)
+        row = k + 2
+        rowBg = k == hiHour ? color.new(#e8c46a, 75) : na
+        table.cell(tb, 0, row, str.tostring(k, "00"), text_color = tc, text_size = size.tiny, bgcolor = rowBg)
+        table.cell(tb, 1, row, bris.get(k), text_color = mc, text_size = size.tiny, bgcolor = rowBg)
+        table.cell(tb, 2, row, str.tostring(n), text_color = mc, text_size = size.tiny, bgcolor = rowBg)
+        table.cell(tb, 3, row, fmtPts(m), text_color = colFor(m, t), text_size = size.tiny, bgcolor = rowBg)
+        table.cell(tb, 4, row, n > 0 ? str.tostring(100.0 * uA.get(k) / n, "#") + "%" : "–", text_color = tc, text_size = size.tiny, bgcolor = rowBg)
+        table.cell(tb, 5, row, fmtT(t), text_color = colFor(m, t), text_size = size.tiny, bgcolor = rowBg)
+        table.cell(tb, 6, row, na(m) ? "–" : fmtPts(m - costPts), text_color = na(m) ? mc : (m - costPts > 0 ? color.new(#22c55e, 30) : color.new(#ef4444, 30)), text_size = size.tiny, bgcolor = rowBg)
+        table.cell(tb, 7, row, fmtPts(md), text_color = colFor(md, td), text_size = size.tiny, bgcolor = rowBg)
+        table.cell(tb, 8, row, fmtT(td), text_color = colFor(md, td), text_size = size.tiny, bgcolor = rowBg)
+        table.cell(tb, 9, row, fmtPts(mb), text_color = colFor(mb, tb_), text_size = size.tiny, bgcolor = rowBg)
+        table.cell(tb, 10, row, str.tostring(nb), text_color = mc, text_size = size.tiny, bgcolor = rowBg)
+    table.cell(tb, 0, 26, "Avg pts = average close − open of that 1h candle. Net = Avg − cost. MNQ: 1 pt = $2. Long only: a positive Net means buying at the start of the hour and selling at the end made money on average.",
+         text_color = mc, text_size = size.tiny, text_halign = text.align_left)

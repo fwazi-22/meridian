@@ -1,0 +1,171 @@
+<title>3D candle visualiser</title>
+<meta name="claude:search" content="An interactive 3D candlestick chart of simulated NQ futures 5-minute candles. Drag to rotate, scroll or pinch to zoom, and hover or tap a candle to read its open, high, low, close and volume; volume stands as a second row of bars behind the price. Like a 3D stock chart or market data sculpture.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, a toy for looking at price
+   IDEA a trading screen pulled into a physical sculpture you can walk around
+   PICTURE the 3D candles fill the whole screen, volume as a back row
+   COLOUR night ground, green up, red down, amber for Asia levels and the selection
+   TYPE Space Grotesk, JetBrains Mono for prices
+   LAYOUT one screen: slim top bar, canvas below; phone: bar wraps, readout docks bottom */
+:root{color-scheme:dark;--bg:#07090c;--panel:rgba(14,19,25,.88);--line:#1f2a36;--ink:#e8edf2;--soft:#93a1b0;--up:#22d39b;--dn:#ff5466;--amber:#ffb020}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Space Grotesk",system-ui,sans-serif;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px max(3vw,16px,env(safe-area-inset-right,0px)) 12px max(3vw,16px,env(safe-area-inset-left,0px));padding-top:max(12px,env(safe-area-inset-top,0px));border-bottom:1px solid var(--line)}
+.bar h1{font-size:20px;margin:0 auto 0 0;letter-spacing:-.02em}
+.bar h1 span{color:var(--soft);font-weight:500;font-size:14px;margin-left:8px}
+button,select{font:inherit;font-size:14px;color:var(--ink);background:#0e1319;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover,select:hover{border-color:var(--amber)}
+button[aria-pressed=true]{border-color:var(--amber);color:var(--amber)}
+.stage{position:relative}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
+.read{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:230px;font-family:"JetBrains Mono",monospace;font-size:13px;pointer-events:none}
+.read b{font-family:"Space Grotesk",sans-serif;font-size:15px;display:block;margin-bottom:6px}
+.read .row{display:flex;justify-content:space-between;gap:18px;white-space:nowrap}
+.read .row span:first-child{color:var(--soft)}
+.help{position:absolute;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));color:var(--soft);font-size:13px;text-align:right;pointer-events:none}
+.help i{color:var(--amber);font-style:normal}
+@media(max-width:600px){.help{display:none}.read{right:max(16px,env(safe-area-inset-right,0px))}}
+</style>
+
+<div class="bar">
+  <h1>NQ in 3D <span>simulated 5m candles</span></h1>
+  <select id="count" aria-label="Number of candles"><option value="60">60 candles</option><option value="120" selected>120 candles</option><option value="200">200 candles</option></select>
+  <button id="regen">New data</button>
+  <button id="spin" aria-pressed="true">Auto-rotate</button>
+  <button id="reset">Reset view</button>
+</div>
+<div class="stage">
+  <canvas id="c" aria-label="3D candlestick chart"></canvas>
+  <div class="read" id="read"><b>Hover or tap a candle</b><div class="row"><span>Last</span><span id="last">–</span></div></div>
+  <div class="help">Drag to rotate · scroll or pinch to zoom<br><i>Amber</i> lines = Asia high and low</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const canvas = document.getElementById("c"), readEl = document.getElementById("read");
+const C = {up:0x22d39b, dn:0xff5466, amber:0xffb020, grid:0x1f2a36};
+if (!window.THREE) { readEl.textContent = "3D library failed to load."; }
+else {
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0x07090c);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x07090c, 60, 140);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
+scene.add(new THREE.AmbientLight(0xffffff, .55));
+const sun = new THREE.DirectionalLight(0xffffff, .8); sun.position.set(30, 60, 40); scene.add(sun);
+
+let group = new THREE.Group(); scene.add(group);
+let pickables = [], data = [], seed = 42;
+const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+
+function makeData(n) {
+  const out = []; let p = 26400 + (rnd() - .5) * 200;
+  const t0 = new Date(2026, 11, 11, 10, 0);
+  for (let i = 0; i < n; i++) {
+    const vol = .6 + rnd() * .8 + (i % 72 < 12 ? .6 : 0);
+    const o = p, c = o + (rnd() - .495) * 18 * vol, h = Math.max(o, c) + rnd() * 8, l = Math.min(o, c) - rnd() * 8;
+    out.push({o, h, l, c, v: Math.round(800 + vol * 2600 * (0.6 + rnd())), t: new Date(t0.getTime() + i * 300000)});
+    p = c;
+  }
+  return out;
+}
+
+function build() {
+  scene.remove(group); group.traverse(o => { if (o.geometry && o !== selBox) o.geometry.dispose(); });
+  group = new THREE.Group(); scene.add(group); pickables = [];
+  const n = data.length, hi = Math.max(...data.map(d => d.h)), lo = Math.min(...data.map(d => d.l));
+  const span = 40, step = 1.1, X = i => (i - n / 2) * step, Y = v => (v - lo) / (hi - lo) * span - span / 2;
+  const maxV = Math.max(...data.map(d => d.v));
+  const upM = new THREE.MeshStandardMaterial({color:C.up, roughness:.4}), dnM = new THREE.MeshStandardMaterial({color:C.dn, roughness:.4});
+  const upV = new THREE.MeshStandardMaterial({color:C.up, transparent:true, opacity:.28}), dnV = new THREE.MeshStandardMaterial({color:C.dn, transparent:true, opacity:.28});
+  data.forEach((d, i) => {
+    const up = d.c >= d.o, bh = Math.max(.15, Math.abs(Y(d.c) - Y(d.o)));
+    const body = new THREE.Mesh(new THREE.BoxGeometry(.8, bh, .8), up ? upM : dnM);
+    body.position.set(X(i), (Y(d.o) + Y(d.c)) / 2, 0); body.userData.i = i;
+    const wick = new THREE.Mesh(new THREE.BoxGeometry(.12, Math.max(.1, Y(d.h) - Y(d.l)), .12), up ? upM : dnM);
+    wick.position.set(X(i), (Y(d.h) + Y(d.l)) / 2, 0); wick.userData.i = i;
+    const vh = d.v / maxV * 12;
+    const vbar = new THREE.Mesh(new THREE.BoxGeometry(.8, vh, .8), up ? upV : dnV);
+    vbar.position.set(X(i), -span / 2 - 2 + vh / 2, -6); vbar.userData.i = i;
+    group.add(body, wick, vbar); pickables.push(body, wick, vbar);
+  });
+  // Asia levels = high/low of the first 72 candles (6 hours)
+  const asia = data.slice(0, Math.min(72, n)), aH = Math.max(...asia.map(d => d.h)), aL = Math.min(...asia.map(d => d.l));
+  const lineMat = new THREE.LineBasicMaterial({color:C.amber});
+  [aH, aL].forEach(v => { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(X(0) - 2, Y(v), 0), new THREE.Vector3(X(n - 1) + 2, Y(v), 0)]); group.add(new THREE.Line(g, lineMat)); });
+  const grid = new THREE.GridHelper(n * step + 10, Math.round(n / 4), C.grid, C.grid);
+  grid.position.y = -span / 2 - 2; group.add(grid);
+  selBox.visible = false; group.add(selBox);
+  const last = data[n - 1];
+  document.getElementById("last").textContent = last.c.toFixed(2);
+  readEl.querySelector("b").textContent = "Hover or tap a candle";
+  [...readEl.querySelectorAll(".row")].slice(1).forEach(r => r.remove());
+  view.r = Math.max(60, n * .75);
+}
+
+const selBox = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1, 1.2), new THREE.MeshBasicMaterial({color:C.amber, wireframe:true}));
+
+// Orbit controls (custom)
+const view = {theta:.6, phi:1.15, r:90}, home = {theta:.6, phi:1.15};
+let spin = true;
+const place = () => { camera.position.set(view.r * Math.sin(view.phi) * Math.sin(view.theta), view.r * Math.cos(view.phi), view.r * Math.sin(view.phi) * Math.cos(view.theta)); camera.lookAt(0, -4, 0); };
+const pts = new Map(); let pinch0 = 0, moved = 0;
+canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x:e.clientX, y:e.clientY}); moved = 0; });
+canvas.addEventListener("pointermove", e => {
+  if (!pts.has(e.pointerId)) { pick(e); return; }
+  const p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+  pts.set(e.pointerId, {x:e.clientX, y:e.clientY}); moved += Math.abs(dx) + Math.abs(dy);
+  if (pts.size === 1) { view.theta -= dx * .006; view.phi = Math.min(1.5, Math.max(.2, view.phi - dy * .006)); }
+  else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0) view.r = Math.min(220, Math.max(20, view.r * pinch0 / d)); pinch0 = d; }
+});
+const up = e => { pts.delete(e.pointerId); pinch0 = 0; if (moved < 6) pick(e); };
+canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+canvas.addEventListener("wheel", e => { e.preventDefault(); view.r = Math.min(220, Math.max(20, view.r * (1 + Math.sign(e.deltaY) * .08))); }, {passive:false});
+
+// Picking
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const fmt = v => v.toLocaleString("en-AU", {minimumFractionDigits:2, maximumFractionDigits:2});
+function pick(e) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(pickables)[0];
+  if (!hit) return;
+  const i = hit.object.userData.i, d = data[i];
+  const body = pickables[i * 3];
+  selBox.visible = true; selBox.position.copy(body.position); selBox.scale.y = body.geometry.parameters.height + .4;
+  const ch = d.c - d.o;
+  readEl.innerHTML = "";
+  const b = document.createElement("b"); b.textContent = d.t.toLocaleTimeString("en-AU", {hour:"2-digit", minute:"2-digit"}) + " Brisbane · candle " + (i + 1); readEl.appendChild(b);
+  [["Open", fmt(d.o)], ["High", fmt(d.h)], ["Low", fmt(d.l)], ["Close", fmt(d.c)], ["Change", (ch >= 0 ? "+" : "") + ch.toFixed(2) + " pts"], ["Volume", d.v.toLocaleString("en-AU")]].forEach(([k, v]) => {
+    const row = document.createElement("div"); row.className = "row";
+    const a = document.createElement("span"); a.textContent = k; const c2 = document.createElement("span"); c2.textContent = v;
+    if (k === "Change") c2.style.color = ch >= 0 ? "#22d39b" : "#ff5466";
+    row.append(a, c2); readEl.appendChild(row);
+  });
+}
+
+// Controls
+const countSel = document.getElementById("count"), spinBtn = document.getElementById("spin");
+const regen = () => { data = makeData(+countSel.value); build(); };
+document.getElementById("regen").onclick = () => { seed = Math.floor(Math.random() * 1e9) + 1; regen(); };
+countSel.onchange = regen;
+spinBtn.onclick = () => { spin = !spin; spinBtn.setAttribute("aria-pressed", spin); };
+document.getElementById("reset").onclick = () => { view.theta = home.theta; view.phi = home.phi; view.r = Math.max(60, data.length * .75); };
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) { spin = false; spinBtn.setAttribute("aria-pressed", false); }
+
+const resize = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+const ro = new ResizeObserver(resize); ro.observe(canvas);
+regen();
+const loop = () => { if (spin && !pts.size) view.theta += .0016; place(); renderer.render(scene, camera); requestAnimationFrame(loop); };
+loop();
+}
+}
+</script>

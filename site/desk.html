@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Meridian Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool: a trader's desk page
+   IDEA the trading day on one globe, then the tools a trader reaches for after the close
+   PICTURE a lit globe with day and night, open exchanges marked by green beams
+   COLOUR night ground, green open/up, red down, amber accent
+   TYPE Space Grotesk headings, Inter text, JetBrains Mono numbers
+   LAYOUT stacked bands: sessions globe, close note, tools grid, replay game */
+:root{color-scheme:dark;--bg:#07090c;--panel:#0e1319;--panel2:#121922;--line:#1f2a36;--ink:#e8edf2;--soft:#93a1b0;--up:#22d39b;--dn:#ff5466;--amber:#ffb020}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:70px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;margin:0;text-wrap:balance}
+p{text-wrap:pretty}
+.num{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+a{color:inherit}
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:rgba(14,19,25,.94);backdrop-filter:blur(8px)}
+.bar .home{color:var(--soft);text-decoration:none;font-weight:600}
+.bar h1{font-size:18px}.bar h1 i{color:var(--amber);font-style:normal}
+.bar nav{display:flex;gap:14px;flex-wrap:wrap;margin-right:auto}
+.bar nav a{color:var(--soft);text-decoration:none;font-size:14px}
+.bar nav a:hover,.bar .home:hover{color:var(--ink)}
+.clocks{display:flex;gap:14px;font-size:12.5px;color:var(--soft)}
+.clocks b{color:var(--ink);font-weight:500}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.band{padding:56px 0;border-bottom:1px solid var(--line)}
+.band h2{font-size:clamp(28px,3.4vw,40px)}
+.lede{color:var(--soft);max-width:44em;margin:8px 0 24px}
+button,select,input{font:inherit;color:var(--ink)}
+select,input{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:14px;min-height:38px;width:100%}
+input{font-family:"JetBrains Mono",monospace}
+input[type=range]{padding:0;border:0;accent-color:var(--amber);background:none}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;font-size:14px}
+button:hover{border-color:var(--amber)}
+button.primary{background:var(--amber);border-color:var(--amber);color:#111;font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card h3{font-size:20px;margin-bottom:4px}
+.card .sub{color:var(--soft);font-size:13.5px;margin:0 0 14px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:14px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--soft)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.kv div{background:var(--panel2);padding:9px 12px}
+.kv span{display:block;font-size:12px;color:var(--soft)}
+.kv b{font-family:"JetBrains Mono",monospace;font-weight:500;font-size:17px;white-space:nowrap}
+.pos{color:var(--up)}.neg{color:var(--dn)}.amb{color:var(--amber)}
+.cv{position:relative;height:220px;margin-top:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%}
+.note{font-size:13px;color:var(--soft);margin:10px 0 0}
+/* sessions */
+.sess{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:24px;align-items:center}
+#globewrap{position:relative;height:540px}
+#globe{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.glabel{position:absolute;left:0;top:0;font-size:12px;font-weight:600;color:var(--ink);pointer-events:none;white-space:nowrap;padding:1px 6px;border-radius:5px;background:rgba(7,9,12,.7);margin:-26px 0 0 8px;transition:opacity .2s}
+.mkts{display:grid;gap:8px}
+.mkt{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.mkt .dot{width:10px;height:10px;border-radius:50%;background:#5b6b7a;grid-row:span 2}
+.mkt.open .dot{background:var(--up);box-shadow:0 0 0 4px rgba(34,211,155,.15)}
+.mkt.brk .dot{background:var(--amber)}
+.mkt b{font-family:"Space Grotesk",sans-serif;font-size:16px}
+.mkt .ex{font-size:12.5px;color:var(--soft)}
+.mkt .st{text-align:right;font-size:13px;font-weight:600}
+.mkt .when{text-align:right;font-size:12.5px;color:var(--soft);font-family:"JetBrains Mono",monospace}
+/* close note */
+.closegrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px}
+.headline{font-family:"Space Grotesk",sans-serif;font-size:clamp(24px,2.6vw,32px);line-height:1.15;margin:4px 0 6px}
+.dateline{font-size:13px;color:var(--soft)}
+.story{margin:16px 0 0;padding-left:18px}
+.story li{margin:6px 0}
+.why{border-left:2px solid var(--amber);background:#18160f;color:#e6d9ad;padding:8px 12px;font-size:13px;margin-top:14px}
+.ctrl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.ctrl select{width:auto}
+.ctrl input[type=range]{flex:1 1 200px}
+/* tools */
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:18px}
+/* sim */
+.simgrid{display:grid;grid-template-columns:minmax(0,8fr) minmax(0,4fr);gap:18px}
+#simcv{height:380px;margin-top:0}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.acts button{font-weight:600;min-height:48px}
+#bL{border-color:rgba(34,211,155,.5)}#bS{border-color:rgba(255,84,102,.5)}
+.reveal{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;font-size:14px}
+footer{padding:28px 0;color:var(--soft);font-size:13px}
+@media(max-width:900px){.sess,.closegrid,.simgrid{grid-template-columns:1fr}#globewrap{height:360px}.clocks{width:100%}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <a class="home" href="index.html">← Meridian</a>
+  <h1>Desk<i>.</i></h1>
+  <nav><a href="#sessions">Sessions</a><a href="#close">Close note</a><a href="#tools">Tools</a><a href="#sim">Replay game</a><a href="lab.html">3D Lab</a></nav>
+  <div class="clocks"><span>Brisbane <b class="num" id="ck-bne">--:--</b></span><span>London <b class="num" id="ck-lon">--:--</b></span><span>New York <b class="num" id="ck-ny">--:--</b></span></div>
+</div>
+
+<section class="band" id="sessions">
+  <div class="wrap">
+    <h2>The trading day, on one globe</h2>
+    <p class="lede">Live day and night, with a beam over every exchange that's open right now. All times are converted to Brisbane. Drag to spin the globe.</p>
+    <div class="sess">
+      <div id="globewrap"><canvas id="globe" aria-label="3D globe showing day and night and which exchanges are open"></canvas></div>
+      <div>
+        <div class="mkts" id="mkts"></div>
+        <p class="note">Regular cash-session hours on weekdays. Public holidays and lunch breaks are not included. CME Globex runs Sunday to Friday with a one-hour daily break.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="close">
+  <div class="wrap">
+    <h2>What moved: the close note</h2>
+    <p class="lede">Written automatically from the price data for any day you pick: how big the move was compared with normal, where it closed, volume, buying pressure, streaks and trend.</p>
+    <div class="ctrl">
+      <select id="nds" aria-label="Market"><option value="btc">Bitcoin (BTC)</option><option value="aapl">Apple (AAPL)</option></select>
+      <input type="range" id="nday" min="1" max="1" value="1" aria-label="Pick a day">
+      <button id="nlast">Latest</button>
+    </div>
+    <div class="closegrid">
+      <div class="card">
+        <div class="dateline" id="ndate"></div>
+        <div class="headline" id="nhead">Loading…</div>
+        <ul class="story" id="nstory"></ul>
+        <div class="why">This note is built from prices only, so it can say <i>what</i> moved but not <i>why</i>. Check the calendar and the headlines for the cause.</div>
+      </div>
+      <div>
+        <div class="kv" id="nkv"></div>
+        <div class="cv" style="height:300px"><canvas id="ncv"></canvas></div>
+        <p class="note">Last 90 days with the 50-day average. The amber column is the day the note describes.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="tools">
+  <div class="wrap">
+    <h2>Tools</h2>
+    <p class="lede">Four calculators that run in your browser. Change any number and the results update straight away.</p>
+    <div class="tools">
+      <div class="card">
+        <h3>Futures risk planner</h3>
+        <p class="sub">Your stop in dollars, and how many losses in a row your account can take before it hits the drawdown limit.</p>
+        <div class="form">
+          <label>Contract<select id="fr-c"><option value="2">MNQ ($2/pt)</option><option value="20">NQ ($20/pt)</option><option value="5">MES ($5/pt)</option><option value="50">ES ($50/pt)</option><option value="10">MGC ($10/pt)</option><option value="100">GC ($100/pt)</option></select></label>
+          <label>Contracts<input type="number" id="fr-n" value="1" min="1"></label>
+          <label>Stop (points)<input type="number" id="fr-s" value="20" min="0.25" step="0.25"></label>
+          <label>Target (R)<input type="number" id="fr-r" value="2" min="0.5" step="0.5"></label>
+          <label>Fees, round trip ($)<input type="number" id="fr-f" value="1.24" step="0.01" min="0"></label>
+          <label>Room to limit ($)<input type="number" id="fr-room" value="500" min="1"></label>
+        </div>
+        <div class="kv" id="fr-out"></div>
+        <p class="note" id="fr-note"></p>
+      </div>
+
+      <div class="card">
+        <h3>Risk of ruin simulator</h3>
+        <p class="sub">5,000 simulated runs of your rules. How often does a run hit the profit target before the drawdown limit?</p>
+        <div class="form">
+          <label>Win rate %<input type="number" id="rr-w" value="40" min="1" max="99"></label>
+          <label>Win size (R)<input type="number" id="rr-r" value="2" min="0.1" step="0.1"></label>
+          <label>Risk per trade ($)<input type="number" id="rr-risk" value="41" min="1"></label>
+          <label>Room to limit ($)<input type="number" id="rr-room" value="500" min="1"></label>
+          <label>Profit target ($)<input type="number" id="rr-tgt" value="3000" min="1"></label>
+          <label>Max trades<input type="number" id="rr-n" value="200" min="10" max="2000"></label>
+        </div>
+        <div class="kv" id="rr-out"></div>
+        <div class="cv"><canvas id="rr-cv"></canvas></div>
+        <p class="note">40 sample runs. The red line is the drawdown limit and the green line is the target. A run stops when it touches either one.</p>
+      </div>
+
+      <div class="card">
+        <h3>Options pricer (Black-Scholes)</h3>
+        <p class="sub">The price of a European call and put and their Greeks. The chart shows today's value against the payoff at expiry.</p>
+        <div class="form">
+          <label>Price S<input type="number" id="bs-s" value="100" min="0.01"></label>
+          <label>Strike K<input type="number" id="bs-k" value="100" min="0.01"></label>
+          <label>Days to expiry<input type="number" id="bs-d" value="30" min="1"></label>
+          <label>Volatility %<input type="number" id="bs-v" value="25" min="1"></label>
+          <label>Rate %<input type="number" id="bs-r" value="4" step="0.25"></label>
+        </div>
+        <div class="kv" id="bs-out"></div>
+        <div class="cv"><canvas id="bs-cv"></canvas></div>
+        <p class="note"><span class="pos">━</span> call now &nbsp;<span class="neg">━</span> put now &nbsp;<span style="color:var(--soft)">┅</span> payoff at expiry</p>
+      </div>
+
+      <div class="card">
+        <h3>Value at risk from real data</h3>
+        <p class="sub">"On a bad day, how much could this position lose?" Answered with the asset's actual daily returns, then compared with the bell-curve answer.</p>
+        <div class="form">
+          <label>Asset<select id="var-a"><option value="btc">Bitcoin</option><option value="aapl">Apple</option></select></label>
+          <label>Position ($)<input type="number" id="var-p" value="10000" min="1"></label>
+          <label>Confidence<select id="var-c"><option value="0.95">95%</option><option value="0.99" selected>99%</option></select></label>
+          <label>Horizon (days)<input type="number" id="var-h" value="1" min="1" max="30"></label>
+        </div>
+        <div class="kv" id="var-out"></div>
+        <div class="cv"><canvas id="var-cv"></canvas></div>
+        <p class="note" id="var-note"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="sim">
+  <div class="wrap">
+    <h2>Trade the history</h2>
+    <p class="lede">A random stretch of real price history with the date and the asset hidden. For each candle, choose long, flat or short, then see what happened. After 40 candles the date and asset are revealed and you're scored against simply holding.</p>
+    <div class="simgrid">
+      <div class="cv" id="simcv"><canvas id="sim-cv"></canvas></div>
+      <div class="card">
+        <div class="form" style="grid-template-columns:1fr auto;align-items:end">
+          <label>Data<select id="sim-ds"><option value="any">Random: Apple or Bitcoin</option><option value="aapl">Apple</option><option value="btc">Bitcoin</option></select></label>
+          <button class="primary" id="sim-go">New game</button>
+        </div>
+        <div class="kv" id="sim-kv"></div>
+        <div class="acts"><button id="bL">▲ Long <span class="note">L</span></button><button id="bF">Flat <span class="note">F</span></button><button id="bS">▼ Short <span class="note">S</span></button></div>
+        <div id="sim-msg" class="note">Press New game to start.</div>
+        <div id="sim-rev"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap">Meridian Desk · student project. Data: Binance BTCUSDT daily and Apple daily (2015–17). For learning only, not financial advice. Nothing here places orders.</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pct = (v, d = 1) => (v >= 0 ? "+" : "") + (v * 100).toFixed(d) + "%";
+const money = (v, d = 0) => (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString("en-AU", {minimumFractionDigits:d, maximumFractionDigits:d});
+const price = v => "$" + v.toLocaleString("en-AU", {minimumFractionDigits:2, maximumFractionDigits:2});
+const fmtD = t => new Date(t * 1000).toLocaleDateString("en-AU", {day:"numeric", month:"short", year:"numeric", timeZone:"UTC"});
+const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+const std = a => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, a.length - 1)); };
+const kv = (el, rows) => { el.innerHTML = rows.map(([k, v, c]) => `<div><span>${esc(k)}</span><b class="${c || ""}">${esc(v)}</b></div>`).join(""); };
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function ctx(cv) { const dpr = Math.min(devicePixelRatio, 2), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return {}; cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); return {g, W, H}; }
+const watch = (cv, fn) => new ResizeObserver(() => fn()).observe(cv);
+
+/* ---------- data ---------- */
+const DS = {aapl:{name:"Apple", path:"data/aapl_1d.json", ppy:252}, btc:{name:"Bitcoin", path:"data/btc_1d.json", ppy:365}};
+const cache = {};
+async function data(k) {
+  if (cache[k]) return cache[k];
+  const r = await fetch(DS[k].path); if (!r.ok) throw new Error("Could not load " + DS[k].path);
+  const j = await r.json();
+  return cache[k] = j.rows.map(x => ({t:x[0], o:x[1], h:x[2], l:x[3], c:x[4], v:x[5] || 0, tb:x[6]}));
+}
+
+/* ---------- candle chart ---------- */
+function candles(cv, rows, {hl = -1, lines = [], marks = [], fy = v => v.toFixed(2)} = {}) {
+  const {g, W, H} = ctx(cv); if (!g || !rows.length) return;
+  let hi = Math.max(...rows.map(x => x.h)), lo = Math.min(...rows.map(x => x.l)); const pad = (hi - lo) * .08 || 1; hi += pad; lo -= pad;
+  const L = 8, R = W - 62, Y = v => 10 + (hi - v) / (hi - lo) * (H - 20), w = (R - L) / rows.length;
+  g.font = "11px 'JetBrains Mono', monospace"; g.textBaseline = "middle";
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Y(v); g.strokeStyle = "#151d27"; g.beginPath(); g.moveTo(L, y); g.lineTo(R, y); g.stroke(); g.fillStyle = "#93a1b0"; g.fillText(fy(v), R + 6, y); }
+  if (hl >= 0) { g.fillStyle = "rgba(255,176,32,.14)"; g.fillRect(L + hl * w, 0, w, H); }
+  rows.forEach((d, i) => { const x = L + i * w, up = d.c >= d.o; g.strokeStyle = g.fillStyle = up ? "#22d39b" : "#ff5466";
+    g.beginPath(); g.moveTo(x + w / 2, Y(d.h)); g.lineTo(x + w / 2, Y(d.l)); g.stroke();
+    g.fillRect(x + Math.max(1, w * .15), Math.min(Y(d.o), Y(d.c)), Math.max(1, w * .7), Math.max(1, Math.abs(Y(d.o) - Y(d.c)))); });
+  lines.forEach(([a, col]) => { g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); let on = false; a.forEach((v, i) => { if (v == null) { on = false; return; } const x = L + i * w + w / 2; on ? g.lineTo(x, Y(v)) : g.moveTo(x, Y(v)); on = true; }); g.stroke(); g.lineWidth = 1; });
+  marks.forEach(m => { g.fillStyle = m.col; g.beginPath(); g.arc(L + m.i * w + w / 2, m.up ? Y(rows[m.i].l) + 8 : Y(rows[m.i].h) - 8, 3.5, 0, 7); g.fill(); });
+}
+
+/* ---------- clocks + sessions ---------- */
+const MKTS = [
+  {name:"Sydney", ex:"ASX", tz:"Australia/Sydney", lat:-33.87, lon:151.21, o:600, c:960},
+  {name:"Tokyo", ex:"Tokyo Stock Exchange", tz:"Asia/Tokyo", lat:35.68, lon:139.77, o:540, c:930},
+  {name:"Hong Kong", ex:"HKEX", tz:"Asia/Hong_Kong", lat:22.28, lon:114.16, o:570, c:960},
+  {name:"Frankfurt", ex:"Xetra", tz:"Europe/Berlin", lat:50.11, lon:8.68, o:540, c:1050},
+  {name:"London", ex:"London Stock Exchange", tz:"Europe/London", lat:51.51, lon:-0.09, o:480, c:990},
+  {name:"New York", ex:"NYSE and Nasdaq", tz:"America/New_York", lat:40.71, lon:-74.01, o:570, c:960},
+  {name:"Chicago", ex:"CME Globex: NQ, ES, GC", tz:"America/Chicago", lat:41.88, lon:-87.63, globex:true}
+];
+const fmts = {};
+const parts = (tz, d) => { const f = fmts[tz] || (fmts[tz] = new Intl.DateTimeFormat("en-US", {timeZone:tz, weekday:"short", hour:"2-digit", minute:"2-digit", hourCycle:"h23"}));
+  const p = {}; for (const x of f.formatToParts(d)) p[x.type] = x.value; return {wd:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(p.weekday), m:(+p.hour % 24) * 60 + +p.minute}; };
+const state = (mk, d) => { const {wd, m} = parts(mk.tz, d);
+  if (mk.globex) { if ((wd === 0 && m >= 1020) || (wd >= 1 && wd <= 4 && (m < 960 || m >= 1020)) || (wd === 5 && m < 960)) return "open"; return wd >= 1 && wd <= 4 && m >= 960 && m < 1020 ? "brk" : "closed"; }
+  return wd >= 1 && wd <= 5 && m >= mk.o && m < mk.c ? "open" : "closed"; };
+const nextFlip = (mk, now) => { const s = state(mk, now) === "open"; let t = Math.ceil(now.getTime() / 9e5) * 9e5;
+  for (let k = 0; k < 800; k++, t += 9e5) if ((state(mk, new Date(t)) === "open") !== s) return new Date(t); return null; };
+const bne = new Intl.DateTimeFormat("en-AU", {timeZone:"Australia/Brisbane", weekday:"short", hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
+const clock = tz => new Intl.DateTimeFormat("en-AU", {timeZone:tz, hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
+const ck = [["#ck-bne", clock("Australia/Brisbane")], ["#ck-lon", clock("Europe/London")], ["#ck-ny", clock("America/New_York")]];
+const dur = ms => { const m = Math.round(ms / 6e4), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return d ? `${d}d ${h}h` : h ? `${h}h ${String(mm).padStart(2, "0")}m` : `${mm}m`; };
+function sessions() {
+  const now = new Date(); ck.forEach(([id, f]) => $(id).textContent = f.format(now));
+  $("#mkts").innerHTML = "";
+  MKTS.forEach(mk => {
+    const s = state(mk, now), nf = nextFlip(mk, now); mk.s = s;
+    const row = document.createElement("div"); row.className = "mkt " + (s === "open" ? "open" : s === "brk" ? "brk" : "");
+    const when = nf ? (s === "open" ? `closes in ${dur(nf - now)} · ${bne.format(nf)}` : `opens in ${dur(nf - now)} · ${bne.format(nf)}`) : "";
+    row.innerHTML = `<span class="dot"></span><b>${esc(mk.name)}</b><span class="st ${s === "open" ? "pos" : s === "brk" ? "amb" : ""}">${s === "open" ? "Open" : s === "brk" ? "Daily break" : "Closed"}</span><span class="ex">${esc(mk.ex)}</span><span class="when">${esc(when)}</span>`;
+    $("#mkts").appendChild(row);
+  });
+  if (globe) globe.update();
+}
+
+/* ---------- globe ---------- */
+let globe = null;
+function initGlobe() {
+  if (!window.THREE) return;
+  const cv = $("#globe"), wrap = $("#globewrap");
+  const R = new THREE.WebGLRenderer({canvas:cv, antialias:true, alpha:true}); R.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, .1, 100); cam.position.set(0, 0, 7.4);
+  const earth = new THREE.Group(); scene.add(earth);
+  const tc = document.createElement("canvas"); tc.width = 2048; tc.height = 1024; const g = tc.getContext("2d");
+  g.fillStyle = "#0b131b"; g.fillRect(0, 0, 2048, 1024); g.strokeStyle = "#142029"; g.lineWidth = 1.5;
+  for (let lo = -180; lo <= 180; lo += 30) { const x = (lo + 180) / 360 * 2048; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 1024); g.stroke(); }
+  for (let la = -60; la <= 60; la += 30) { const y = (90 - la) / 180 * 1024; g.beginPath(); g.moveTo(0, y); g.lineTo(2048, y); g.stroke(); }
+  const tex = new THREE.CanvasTexture(tc);
+  const mat = new THREE.MeshStandardMaterial({map:tex, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:.6, roughness:.95, metalness:0});
+  earth.add(new THREE.Mesh(new THREE.SphereGeometry(2, 96, 64), mat));
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(2.08, 64, 48), new THREE.MeshBasicMaterial({color:0x22d39b, transparent:true, opacity:.05, side:THREE.BackSide})); scene.add(halo);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.5); earth.add(sun); scene.add(new THREE.AmbientLight(0xffffff, .12));
+  const ll = (la, lo, r) => { const a = la * Math.PI / 180, b = lo * Math.PI / 180; return new THREE.Vector3(r * Math.cos(a) * Math.cos(b), r * Math.sin(a), -r * Math.cos(a) * Math.sin(b)); };
+  if (window.topojson) fetch("data/countries-50m.json").then(r => r.json()).then(topo => {
+    const P = ([lo, la]) => [(lo + 180) / 360 * 2048, (90 - la) / 180 * 1024];
+    // unwrap longitudes so rings that cross the 180° line stay continuous, then draw shifted copies to wrap them
+    const ring = (pts, close) => { let px = null, off = 0; const xy = pts.map(p => { let [x, y] = P(p); if (px !== null) { if (x + off - px > 1024) off -= 2048; else if (x + off - px < -1024) off += 2048; } x += off; px = x; return [x, y]; });
+      const mn = Math.min(...xy.map(q => q[0])), mx = Math.max(...xy.map(q => q[0]));
+      [0, mn < 0 ? 2048 : null, mx > 2048 ? -2048 : null].forEach(sh => { if (sh === null) return; xy.forEach(([x, y], i) => i ? g.lineTo(x + sh, y) : g.moveTo(x + sh, y)); if (close) g.closePath(); }); };
+    const land = topojson.feature(topo, topo.objects.land), feats = land.type === "FeatureCollection" ? land.features : [land];
+    g.beginPath();
+    feats.forEach(f => { const gm = f.geometry; (gm.type === "Polygon" ? [gm.coordinates] : gm.coordinates).forEach(poly => poly.forEach(r => ring(r, true))); });
+    g.fillStyle = "#2e4352"; g.fill("evenodd");
+    const mesh = topojson.mesh(topo, topo.objects.countries, (a, b) => a !== b);
+    g.beginPath(); mesh.coordinates.forEach(l => ring(l, false)); g.strokeStyle = "#4a6274"; g.lineWidth = 1.1; g.stroke();
+    tex.needsUpdate = true;
+  }).catch(() => {});
+  MKTS.forEach(mk => {
+    const dir = ll(mk.lat, mk.lon, 1);
+    mk.dot = new THREE.Mesh(new THREE.SphereGeometry(.045, 16, 12), new THREE.MeshBasicMaterial({color:0x5b6b7a})); mk.dot.position.copy(dir.clone().multiplyScalar(2.01)); earth.add(mk.dot);
+    mk.beam = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, .55, 8), new THREE.MeshBasicMaterial({color:0x22d39b, transparent:true, opacity:.85}));
+    mk.beam.position.copy(dir.clone().multiplyScalar(2.27)); mk.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); earth.add(mk.beam);
+    mk.lab = document.createElement("div"); mk.lab.className = "glabel"; mk.lab.textContent = mk.name; wrap.appendChild(mk.lab);
+  });
+  earth.rotation.set(.35, (-90 - 150) * Math.PI / 180, 0);
+  let drag = null, vy = 0;
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); drag = {x:e.clientX, y:e.clientY}; vy = 0; });
+  cv.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = {x:e.clientX, y:e.clientY};
+    earth.rotation.y += dx * .006; vy = dx * .006; earth.rotation.x = Math.max(-1.2, Math.min(1.2, earth.rotation.x + dy * .006)); });
+  const end = () => drag = null; cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  const resize = () => { const w = cv.clientWidth, h = cv.clientHeight; if (!w) return; R.setSize(w, h, false); cam.aspect = w / h; cam.position.z = w / h < 1 ? 8.8 : 7.4; cam.updateProjectionMatrix(); };
+  new ResizeObserver(resize).observe(cv);
+  const v = new THREE.Vector3();
+  const loop = t => {
+    if (!drag) { vy *= .95; earth.rotation.y += still ? 0 : .0007 + vy; }
+    MKTS.forEach(mk => { if (mk.beam.visible) mk.beam.scale.y = 1 + Math.sin(t * .003 + mk.lon) * .25;
+      mk.dot.getWorldPosition(v); const front = v.clone().normalize().dot(cam.position.clone().normalize()) > .2; v.project(cam);
+      mk.lab.style.transform = `translate(${(v.x + 1) / 2 * cv.clientWidth}px,${(1 - v.y) / 2 * cv.clientHeight}px)`; mk.lab.style.opacity = front ? 1 : 0; });
+    R.render(scene, cam); requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  return {update() {
+    const d = new Date(), doy = (d - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5, dec = 23.44 * Math.sin(2 * Math.PI * (doy - 81) / 365), h = d.getUTCHours() + d.getUTCMinutes() / 60;
+    sun.position.copy(ll(dec, -15 * (h - 12), 10));
+    MKTS.forEach(mk => { mk.dot.material.color.setHex(mk.s === "open" ? 0x22d39b : mk.s === "brk" ? 0xffb020 : 0x5b6b7a); mk.beam.visible = mk.s === "open"; });
+  }};
+}
+globe = initGlobe();
+sessions(); setInterval(sessions, 30000);
+
+/* ---------- close note ---------- */
+let noteRows = null, noteKey = "";
+async function note() {
+  const k = $("#nds").value;
+  try { noteRows = await data(k); } catch (e) { $("#nhead").textContent = e.message; return; }
+  const sl = $("#nday"), n = noteRows.length;
+  if (noteKey !== k) { noteKey = k; sl.min = Math.min(260, n - 1); sl.max = n - 1; sl.value = n - 1; }
+  const r = noteRows, i = +sl.value, d = r[i], p = r[i - 1], c = r.map(x => x.c), name = DS[k].name, ppy = DS[k].ppy;
+  const ret = d.c / p.c - 1, rets = []; for (let j = Math.max(1, i - ppy); j < i; j++) rets.push(c[j] / c[j - 1] - 1);
+  const sd = std(rets), z = ret / sd, rank = rets.filter(x => Math.abs(x) < Math.abs(ret)).length / rets.length;
+  const flat = Math.abs(ret) < .001, up = ret > 0, verb = flat ? "was flat" : up ? "rose " + (ret * 100).toFixed(1) + "%" : "fell " + (-ret * 100).toFixed(1) + "%";
+  let since = null; for (let j = i - 1; j >= 1; j--) { const rr = c[j] / c[j - 1] - 1; if (Math.sign(rr) === Math.sign(ret) && Math.abs(rr) >= Math.abs(ret)) { since = j; break; } }
+  let tail = "";
+  if (!flat && since === null && i > 60) tail = `, its biggest one-day ${up ? "gain" : "drop"} in the data`;
+  else if (!flat && since !== null && i - since >= 20) tail = `, its biggest ${up ? "gain" : "drop"} since ${fmtD(r[since].t)}`;
+  $("#ndate").textContent = fmtD(d.t) + " · daily close";
+  $("#nhead").textContent = `${name} ${verb} to ${price(d.c)}${tail}.`;
+  const S = [];
+  const size = Math.abs(z) < .5 ? "a quiet day" : Math.abs(z) < 1.5 ? "a normal-sized move" : Math.abs(z) < 2.5 ? "a big move" : "an unusually big move";
+  S.push(`That's ${size}: ${Math.abs(z).toFixed(1)} standard deviations, bigger than ${(rank * 100).toFixed(0)}% of days in the past year.`);
+  const rng = (d.h - d.l) / p.c; let ar = 0, nn = 0; for (let j = Math.max(1, i - 14); j < i; j++) { ar += (r[j].h - r[j].l) / r[j - 1].c; nn++; } ar /= nn;
+  const loc = (d.c - d.l) / ((d.h - d.l) || 1), where = loc > .8 ? "near the high of the day" : loc < .2 ? "near the low of the day" : "in the middle of its range";
+  S.push(`It traded a ${(rng * 100).toFixed(1)}% range (${(rng / ar).toFixed(1)}× its 14-day average) and closed ${where}.`);
+  let vRatio = null;
+  if (d.v) { const va = mean(r.slice(Math.max(0, i - 20), i).map(x => x.v)); vRatio = d.v / va - 1; S.push(`Volume was ${Math.abs(vRatio * 100).toFixed(0)}% ${vRatio >= 0 ? "above" : "below"} its 20-day average.`); }
+  if (d.tb != null && d.v) { const sh = d.tb / d.v, avg = mean(r.slice(Math.max(0, i - 20), i).filter(x => x.v).map(x => x.tb / x.v));
+    S.push(`Buyers started ${(sh * 100).toFixed(1)}% of trades by hitting the ask (20-day average ${(avg * 100).toFixed(1)}%), so aggressive ${sh >= avg ? "buying" : "selling"} was ${Math.abs(sh - avg) < .005 ? "about normal" : "heavier than usual"}.`); }
+  if (ppy === 252) { const gap = d.o / p.c - 1; if (Math.abs(gap) > .005) { const filled = gap > 0 ? d.l <= p.c : d.h >= p.c; S.push(`It opened with a ${(Math.abs(gap) * 100).toFixed(1)}% gap ${gap > 0 ? "up" : "down"} and ${filled ? "filled it" : "never filled it"} during the day.`); } }
+  let st = 1; for (let j = i - 1; j >= 1 && Math.sign(c[j] - c[j - 1]) === Math.sign(ret) && !flat; j--) st++;
+  if (st >= 3) S.push(`That's ${st} ${up ? "up" : "down"} days in a row.`);
+  const ma = n2 => i >= n2 - 1 ? mean(c.slice(i - n2 + 1, i + 1)) : null, m50 = ma(50), m200 = ma(200);
+  if (m50) S.push(`Price is ${d.c > m50 ? "above" : "below"} its 50-day average${m200 ? ` and ${d.c > m200 ? "above" : "below"} its 200-day` : ""}.` + (m200 ? ` The 50-day is ${m50 > m200 ? "above" : "below"} the 200-day, so the longer-term trend is ${m50 > m200 ? "still up" : "down"}${(d.c > m50) !== (m50 > m200) ? ", but price is moving against it" : ""}.` : ""));
+  const yr = r.slice(Math.max(0, i - ppy + 1), i + 1), hi52 = Math.max(...yr.map(x => x.h)), lo52 = Math.min(...yr.map(x => x.l));
+  const fromHi = d.c / hi52 - 1;
+  if (d.h >= hi52) S.push("It set a new 52-week high."); else if (d.l <= lo52) S.push("It set a new 52-week low."); else S.push(`It's ${(-fromHi * 100).toFixed(1)}% below its 52-week high.`);
+  $("#nstory").innerHTML = S.map(s => `<li>${esc(s)}</li>`).join("");
+  kv($("#nkv"), [["Close", price(d.c)], ["Change", pct(ret, 2), ret >= 0 ? "pos" : "neg"], ["Size", Math.abs(z).toFixed(1) + "σ"], ["Volume vs avg", vRatio == null ? "–" : pct(vRatio, 0)], ["From 52w high", pct(fromHi)]]);
+  drawNote();
+}
+function drawNote() {
+  if (!noteRows) return; const i = +$("#nday").value, a = Math.max(0, i - 89), rows = noteRows.slice(a, i + 1), c = noteRows.map(x => x.c);
+  const ma = rows.map((_, k) => { const j = a + k; return j >= 49 ? mean(c.slice(j - 49, j + 1)) : null; });
+  candles($("#ncv"), rows, {hl:rows.length - 1, lines:[[ma, "#6aa8ff"]], fy:v => v >= 1000 ? Math.round(v).toLocaleString("en-AU") : v.toFixed(2)});
+}
+$("#nds").onchange = note; $("#nday").oninput = note; $("#nlast").onclick = () => { $("#nday").value = $("#nday").max; note(); };
+watch($("#ncv"), drawNote); note();
+
+/* ---------- futures risk planner ---------- */
+const num = id => +$(id).value || 0;
+function planner() {
+  const pv = num("#fr-c"), n = Math.max(1, num("#fr-n")), stop = num("#fr-s"), R = num("#fr-r"), fee = num("#fr-f") * n, room = num("#fr-room");
+  const loss = stop * pv * n + fee, win = stop * R * pv * n - fee, streak = Math.floor(room / loss), be = loss / (loss + win);
+  kv($("#fr-out"), [["Loss if stopped", money(loss, 2), "neg"], ["Win at target", money(win, 2), "pos"], ["Target distance", (stop * R) + " pts"], ["Losses until limit", String(streak), streak < 5 ? "neg" : ""], ["Each loss uses", (loss / room * 100).toFixed(0) + "% of room", loss / room > .2 ? "neg" : ""], ["Break-even win rate", (be * 100).toFixed(0) + "%"]]);
+  $("#fr-note").textContent = streak < 5 ? `Only ${streak} losses in a row ends the account. Most traders size so that at least 5–10 losses in a row still fit.` : `${streak} losses in a row fit inside the limit. You need to win more than ${(be * 100).toFixed(0)}% of trades to break even after fees.`;
+}
+document.querySelectorAll("[id^=fr-]").forEach(el => el.addEventListener("input", planner)); planner();
+
+/* ---------- risk of ruin ---------- */
+function ruin() {
+  const w = num("#rr-w") / 100, R = num("#rr-r"), risk = num("#rr-risk"), room = num("#rr-room"), tgt = num("#rr-tgt"), N = Math.min(2000, Math.max(10, num("#rr-n")));
+  let bust = 0, made = 0; const finals = [], paths = [];
+  for (let s = 0; s < 5000; s++) { let pl = 0; const path = s < 40 ? [0] : null;
+    for (let k = 0; k < N; k++) { pl += Math.random() < w ? risk * R : -risk; if (path) path.push(pl);
+      if (pl <= -room) { bust++; break; } if (pl >= tgt) { made++; break; } }
+    finals.push(pl); if (path) paths.push(path); }
+  finals.sort((a, b) => a - b); const ev = w * R - (1 - w);
+  kv($("#rr-out"), [["Edge per trade", (ev >= 0 ? "+" : "") + ev.toFixed(2) + "R", ev >= 0 ? "pos" : "neg"], ["Hit target", (made / 50).toFixed(1) + "%", "pos"], ["Hit limit", (bust / 50).toFixed(1) + "%", "neg"], ["Neither", ((5000 - made - bust) / 50).toFixed(1) + "%"], ["Median result", money(finals[2500])], ["Worst 5%", money(finals[250])]]);
+  const cv = $("#rr-cv"), {g, W, H} = ctx(cv); if (!g) return;
+  const mx = Math.max(...paths.map(p => p.length)), Y = v => 8 + (tgt - v) / (tgt + room) * (H - 16), X = k => 6 + k / Math.max(1, mx - 1) * (W - 12);
+  g.strokeStyle = "rgba(255,84,102,.8)"; g.beginPath(); g.moveTo(0, Y(-room)); g.lineTo(W, Y(-room)); g.stroke();
+  g.strokeStyle = "rgba(34,211,155,.8)"; g.beginPath(); g.moveTo(0, Y(tgt)); g.lineTo(W, Y(tgt)); g.stroke();
+  g.strokeStyle = "#1f2a36"; g.beginPath(); g.moveTo(0, Y(0)); g.lineTo(W, Y(0)); g.stroke();
+  paths.forEach(p => { const e = p[p.length - 1]; g.strokeStyle = e <= -room ? "rgba(255,84,102,.45)" : e >= tgt ? "rgba(34,211,155,.55)" : "rgba(147,161,176,.4)"; g.beginPath(); p.forEach((v, k) => k ? g.lineTo(X(k), Y(v)) : g.moveTo(X(k), Y(v))); g.stroke(); });
+}
+let rrT; document.querySelectorAll("[id^=rr-]").forEach(el => el.addEventListener("input", () => { clearTimeout(rrT); rrT = setTimeout(ruin, 150); }));
+watch($("#rr-cv"), ruin);
+
+/* ---------- Black-Scholes ---------- */
+const N01 = x => { const t = 1 / (1 + .2316419 * Math.abs(x)), d = .3989423 * Math.exp(-x * x / 2), p = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+const n01 = x => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+function bsCalc(S, K, T, v, r) { const sT = v * Math.sqrt(T), d1 = (Math.log(S / K) + (r + v * v / 2) * T) / sT, d2 = d1 - sT, df = Math.exp(-r * T);
+  return {call:S * N01(d1) - K * df * N01(d2), put:K * df * N01(-d2) - S * N01(-d1), dc:N01(d1), dp:N01(d1) - 1, gamma:n01(d1) / (S * sT), vega:S * n01(d1) * Math.sqrt(T) / 100,
+    tc:(-S * n01(d1) * v / (2 * Math.sqrt(T)) - r * K * df * N01(d2)) / 365, tp:(-S * n01(d1) * v / (2 * Math.sqrt(T)) + r * K * df * N01(-d2)) / 365}; }
+function bs() {
+  const S = num("#bs-s"), K = num("#bs-k"), T = Math.max(1, num("#bs-d")) / 365, v = Math.max(.01, num("#bs-v") / 100), r = num("#bs-r") / 100; if (!S || !K) return;
+  const o = bsCalc(S, K, T, v, r);
+  kv($("#bs-out"), [["Call", o.call.toFixed(2), "pos"], ["Put", o.put.toFixed(2), "neg"], ["Delta (call / put)", o.dc.toFixed(2) + " / " + o.dp.toFixed(2)], ["Gamma", o.gamma.toFixed(4)], ["Vega per 1 vol pt", o.vega.toFixed(3)], ["Theta per day (C/P)", o.tc.toFixed(3) + " / " + o.tp.toFixed(3)]]);
+  const cv = $("#bs-cv"), {g, W, H} = ctx(cv); if (!g) return;
+  const lo = K * .6, hi = K * 1.4, xs = Array.from({length:121}, (_, k) => lo + (hi - lo) * k / 120);
+  const curves = [[xs.map(s => bsCalc(s, K, T, v, r).call), "#22d39b", []], [xs.map(s => bsCalc(s, K, T, v, r).put), "#ff5466", []], [xs.map(s => Math.max(0, s - K)), "#5b6b7a", [4, 4]], [xs.map(s => Math.max(0, K - s)), "#5b6b7a", [4, 4]]];
+  const top = Math.max(...curves.flatMap(c => c[0])), X = s => 8 + (s - lo) / (hi - lo) * (W - 16), Y = y => H - 18 - y / top * (H - 28);
+  g.strokeStyle = "#1f2a36"; g.beginPath(); g.moveTo(X(K), 0); g.lineTo(X(K), H - 14); g.stroke(); g.setLineDash([2, 3]); g.strokeStyle = "#ffb020"; g.beginPath(); g.moveTo(X(S), 0); g.lineTo(X(S), H - 14); g.stroke(); g.setLineDash([]);
+  curves.forEach(([ys, col, dash]) => { g.setLineDash(dash); g.strokeStyle = col; g.lineWidth = 1.7; g.beginPath(); ys.forEach((y, k) => k ? g.lineTo(X(xs[k]), Y(y)) : g.moveTo(X(xs[k]), Y(y))); g.stroke(); });
+  g.setLineDash([]); g.lineWidth = 1; g.fillStyle = "#93a1b0"; g.font = "11px 'JetBrains Mono', monospace"; g.fillText("K " + K, X(K) + 4, H - 4); g.fillStyle = "#ffb020"; g.fillText("S", X(S) + 4, 12);
+}
+document.querySelectorAll("[id^=bs-]").forEach(el => el.addEventListener("input", bs)); watch($("#bs-cv"), bs);
+
+/* ---------- value at risk ---------- */
+async function vaR() {
+  let rows; try { rows = await data($("#var-a").value); } catch (e) { $("#var-note").textContent = e.message; return; }
+  const P = num("#var-p"), cl = +$("#var-c").value, h = Math.max(1, num("#var-h")), rets = [];
+  for (let j = Math.max(1, rows.length - 750); j < rows.length; j++) rets.push(rows[j].c / rows[j - 1].c - 1);
+  const srt = rets.slice().sort((a, b) => a - b), qi = Math.floor((1 - cl) * srt.length), q = srt[qi], tail = srt.slice(0, qi + 1);
+  const sc = Math.sqrt(h), hv = -q * P * sc, es = -mean(tail) * P * sc, zc = cl === .99 ? 2.326 : 1.645, pv = (zc * std(rets) - mean(rets)) * P * sc;
+  kv($("#var-out"), [["Historical VaR", money(hv), "neg"], ["Expected shortfall", money(es), "neg"], ["Bell-curve VaR", money(pv)], ["Worst day in sample", pct(srt[0]), "neg"]]);
+  $("#var-note").textContent = `On ${(cl * 100).toFixed(0)}% of ${h === 1 ? "days" : h + "-day periods"} the loss should be smaller than ${money(hv)}. On the rest, the average loss is about ${money(es)}. Based on the last ${rets.length} daily returns${h > 1 ? ", scaled by √time" : ""}.` + (hv > pv * 1.05 ? " The real data gives a bigger number than the bell curve: the tails are fatter than a normal distribution assumes." : "");
+  const cv = $("#var-cv"), {g, W, H} = ctx(cv); if (!g) return;
+  const lo = srt[0], hi = srt[srt.length - 1], B = 60, bins = Array(B).fill(0), bw = (hi - lo) / B; rets.forEach(x => bins[Math.min(B - 1, Math.floor((x - lo) / bw))]++);
+  const mx = Math.max(...bins), w = (W - 16) / B;
+  bins.forEach((b, k) => { g.fillStyle = lo + (k + 1) * bw <= q ? "#ff5466" : "#3a4a5a"; const bh = b / mx * (H - 30); g.fillRect(8 + k * w, H - 18 - bh, Math.max(1, w - 1), bh); });
+  const xq = 8 + (q - lo) / (hi - lo) * (W - 16); g.strokeStyle = "#ffb020"; g.beginPath(); g.moveTo(xq, 4); g.lineTo(xq, H - 18); g.stroke();
+  g.fillStyle = "#93a1b0"; g.font = "11px 'JetBrains Mono', monospace"; g.fillText(pct(lo), 8, H - 4); const t2 = pct(hi); g.fillText(t2, W - 8 - g.measureText(t2).width, H - 4); g.fillStyle = "#ffb020"; g.fillText("VaR " + pct(q), Math.min(xq + 4, W - 90), 14);
+}
+document.querySelectorAll("[id^=var-]").forEach(el => el.addEventListener("input", vaR)); watch($("#var-cv"), vaR);
+
+/* ---------- trade the history ---------- */
+const ROUNDS = 40, CTX = 60;
+let G = null;
+const best = () => { try { const v = localStorage.getItem("meridian-sim-best"); return v === null ? NaN : +v; } catch (e) { return NaN; } };
+async function newGame() {
+  let k = $("#sim-ds").value; if (k === "any") k = Math.random() < .5 ? "aapl" : "btc";
+  let rows; try { rows = await data(k); } catch (e) { $("#sim-msg").textContent = e.message; return; }
+  const s = CTX + Math.floor(Math.random() * (rows.length - CTX - ROUNDS - 1));
+  G = {k, rows, start:s, i:s, base:rows[s - CTX + 1].c, eq:1, hold:1, right:0, picks:[], done:false};
+  $("#sim-rev").innerHTML = ""; $("#sim-msg").textContent = "Long, flat or short for the next candle?"; simDraw();
+}
+function act(pos) {
+  if (!G || G.done) return;
+  const c = G.rows.map(x => x.c), r = c[G.i + 1] / c[G.i] - 1;
+  G.eq *= 1 + pos * r; G.hold *= 1 + r; if (pos && Math.sign(r) === pos) G.right++; G.picks.push({i:G.i, pos}); G.i++;
+  const n = G.picks.length;
+  $("#sim-msg").textContent = pos ? `${pos > 1 ? "" : ""}${pos > 0 ? "Long" : "Short"}: the candle ${r >= 0 ? "rose" : "fell"} ${(Math.abs(r) * 100).toFixed(2)}%. ${n < ROUNDS ? "Next?" : ""}` : `Flat: the candle ${r >= 0 ? "rose" : "fell"} ${(Math.abs(r) * 100).toFixed(2)}%. ${n < ROUNDS ? "Next?" : ""}`;
+  if (n >= ROUNDS) finish();
+  simDraw();
+}
+function finish() {
+  G.done = true; const ex = G.eq - G.hold, b = best(), traded = G.picks.filter(p => p.pos).length;
+  let rec = ""; if (isNaN(b) || ex > b) { try { localStorage.setItem("meridian-sim-best", ex); } catch (e) {} rec = " New personal best."; }
+  const r = G.rows, a = r[G.start + 1], z = r[G.i];
+  $("#sim-rev").innerHTML = `<div class="reveal">It was <b>${esc(DS[G.k].name)}</b>, ${esc(fmtD(a.t))} to ${esc(fmtD(z.t))}.<br>You made <b class="${G.eq >= 1 ? "pos" : "neg"}">${pct(G.eq - 1)}</b> vs <b>${pct(G.hold - 1)}</b> for holding, so you ${ex >= 0 ? "beat" : "lagged"} it by ${(Math.abs(ex) * 100).toFixed(1)} points. You called ${G.right} of ${traded} trades right.${rec}</div>`;
+  $("#sim-msg").textContent = "Game over. Press New game for another.";
+}
+function simDraw() {
+  const cv = $("#sim-cv");
+  if (!G) { const {g, W, H} = ctx(cv); if (g) { g.fillStyle = "#93a1b0"; g.font = "15px Inter, sans-serif"; g.textAlign = "center"; g.fillText("Press New game: a hidden chart appears here", W / 2, H / 2); } return; }
+  const a = Math.max(G.start - CTX + 1, G.i - 79), rows = G.rows.slice(a, G.i + 1).map(x => ({o:x.o / G.base * 100, h:x.h / G.base * 100, l:x.l / G.base * 100, c:x.c / G.base * 100}));
+  const marks = G.picks.filter(p => p.pos && p.i >= a).map(p => ({i:p.i - a, up:p.pos > 0, col:p.pos > 0 ? "#22d39b" : "#ff5466"}));
+  candles(cv, rows, {marks, hl:rows.length - 1, fy:v => v.toFixed(1)});
+  const b = best();
+  kv($("#sim-kv"), [["Candle", Math.min(G.picks.length + (G.done ? 0 : 1), ROUNDS) + " / " + ROUNDS], ["You", pct(G.eq - 1), G.eq >= 1 ? "pos" : "neg"], ["Holding", pct(G.hold - 1), G.hold >= 1 ? "pos" : "neg"], ["Best vs hold", isNaN(b) ? "–" : pct(b)]]);
+}
+$("#sim-go").onclick = newGame; $("#bL").onclick = () => act(1); $("#bF").onclick = () => act(0); $("#bS").onclick = () => act(-1);
+addEventListener("keydown", e => { if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || e.metaKey || e.ctrlKey) return; const k = e.key.toLowerCase(); if (k === "l") act(1); else if (k === "f") act(0); else if (k === "s") act(-1); });
+watch($("#sim-cv"), simDraw);
+kv($("#sim-kv"), [["Candle", "–"], ["You", "–"], ["Holding", "–"], ["Best vs hold", "–"]]);
+}
+</script>
+</body>
+</html>
