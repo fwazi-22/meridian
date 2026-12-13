@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Meridian Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool: a trader's research terminal
+   IDEA one dark workstation, a module rail on the left, one module open at a time
+   PICTURE dense panels: charts, tables and tiles in mono numerals
+   COLOUR night ground, green up, red down, amber accent and AI
+   TYPE Space Grotesk headings, Inter text, JetBrains Mono numbers
+   LAYOUT laptop: rail plus module; phone: rail becomes a scrolling tab strip */
+:root{color-scheme:dark;--bg:#07090c;--panel:#0e1319;--panel2:#121922;--line:#1f2a36;--ink:#e8edf2;--soft:#93a1b0;--up:#22d39b;--dn:#ff5466;--amber:#ffb020;--blue:#6aa8ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;margin:0;text-wrap:balance}
+p{text-wrap:pretty}
+.num,td,input{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.top{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top a{color:var(--soft);text-decoration:none;font-weight:600}.top a:hover{color:var(--ink)}
+.top h1{font-size:18px;margin-right:auto}.top h1 i{color:var(--amber);font-style:normal}
+.clock{font-size:12.5px;color:var(--soft)}.clock b{color:var(--ink);font-weight:500}
+.shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:0}
+.rail{border-right:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:12px 8px}
+.rail .grp{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--soft);margin:14px 10px 4px}
+.rail a{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px}
+.rail a:hover{background:var(--panel2)}
+.rail a[aria-current=page]{background:var(--panel2);box-shadow:inset 2px 0 0 var(--amber)}
+.rail a span{font-size:11px;color:var(--soft);font-family:"JetBrains Mono",monospace}
+main{overflow-y:auto;padding:22px 24px 60px}
+.mod{display:none;max-width:1280px}.mod.on{display:block}
+.mod>h2{font-size:28px}
+.lede{color:var(--soft);margin:6px 0 18px;max-width:52em}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h3{font-size:17px;margin-bottom:8px}
+button,select,input,textarea{font:inherit;color:var(--ink)}
+select,input,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:14px;min-height:38px;width:100%}
+textarea{font-family:Inter,sans-serif;min-height:70px;resize:vertical}
+input[type=checkbox]{width:auto;min-height:0;accent-color:var(--amber)}
+input[type=file]{font-family:Inter,sans-serif;font-size:13px}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-height:38px;cursor:pointer;font-size:14px;white-space:nowrap}
+button:hover{border-color:var(--amber)}button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--amber);border-color:var(--amber);color:#111;font-weight:600}
+button.buy{border-color:rgba(34,211,155,.6);color:var(--up);font-weight:600}button.sell{border-color:rgba(255,84,102,.6);color:var(--dn);font-weight:600}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:12px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--soft)}
+.form .chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13.5px}
+.form .wide{grid-column:1/-1}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row select{width:auto}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:10px 0}
+.kv div{background:var(--panel2);padding:8px 12px}
+.kv span{display:block;font-size:11.5px;color:var(--soft)}
+.kv b{font-family:"JetBrains Mono",monospace;font-weight:500;font-size:16px;white-space:nowrap}
+.pos{color:var(--up)}.neg{color:var(--dn)}.amb{color:var(--amber)}.soft{color:var(--soft)}
+.cv{position:relative;height:260px;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin-top:10px}
+.cv.tall{height:420px}.cv.short{height:180px}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%}
+.note{font-size:12.5px;color:var(--soft);margin:8px 0 0}
+.warn{border-left:2px solid var(--amber);background:#18160f;color:#e6d9ad;padding:8px 12px;font-size:13px;margin-top:10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{color:var(--soft);font-weight:600;text-align:right;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:5px 6px;text-align:right;border-bottom:1px solid #151c25;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;border:1px solid var(--line);color:var(--soft);font-family:Inter,sans-serif}
+.chip.high{color:var(--dn);border-color:rgba(255,84,102,.5)}.chip.medium{color:var(--amber);border-color:rgba(255,176,32,.5)}
+.chip.ok{color:var(--up);border-color:rgba(34,211,155,.5)}.chip.bad{color:var(--dn);border-color:rgba(255,84,102,.5)}
+.trade{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px;background:var(--panel2)}
+.trade .hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.trade .hd b{font-family:"Space Grotesk",sans-serif;font-size:16px}
+.review{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px;font-size:13.5px}
+.review ul{margin:4px 0;padding-left:18px}
+.grade{font-family:"Space Grotesk",sans-serif;font-size:26px;font-weight:700;color:var(--amber)}
+.chat{display:flex;flex-direction:column;gap:10px;min-height:300px;max-height:58vh;overflow-y:auto;padding:4px}
+.msg{max-width:85%;padding:10px 14px;border-radius:12px;white-space:pre-wrap;font-size:14px}
+.msg.u{align-self:flex-end;background:#1d2733}
+.msg.a{align-self:flex-start;background:var(--panel2);border:1px solid var(--line)}
+.msg.a.wait{color:var(--soft)}
+.sugg{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.sugg button{font-size:12.5px;min-height:32px;padding:5px 10px;white-space:normal;text-align:left}
+.corr td{text-align:center;color:#e8edf2}
+.day{margin-top:14px}.day h3{font-size:15px;color:var(--soft);font-family:Inter,sans-serif;font-weight:600}
+.ev{display:grid;grid-template-columns:62px 1fr auto;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid #151c25}
+.ev .t{font-family:"JetBrains Mono",monospace}
+.ev .w{font-size:12px;color:var(--soft)}
+@media(max-width:860px){html,body{height:auto}body{display:block}.shell{display:block}.rail{position:sticky;top:0;z-index:3;display:flex;gap:4px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px}.rail .grp{display:none}.rail a{white-space:nowrap}.rail a span{display:none}main{padding:18px 16px 60px}.cv.tall{height:340px}.msg{max-width:95%}}
+</style>
+</head>
+<body>
+<div class="top">
+  <a href="index.html">← Meridian</a>
+  <h1>Terminal<i>.</i></h1>
+  <a href="desk.html">Desk</a><a href="lab.html">3D Lab</a>
+  <span class="clock">Brisbane <b class="num" id="ck">--:--</b></span>
+</div>
+<div class="shell">
+<nav class="rail" id="rail" aria-label="Modules">
+  <div class="grp">Review</div>
+  <a href="#journal">AI Journal <span>P2</span></a>
+  <a href="#perf">Performance <span>P2</span></a>
+  <a href="#replay">Historical Replay <span>P3</span></a>
+  <div class="grp">Macro</div>
+  <a href="#calendar">Economic Calendar <span>P4</span></a>
+  <a href="#cb">Central Banks <span>P4</span></a>
+  <div class="grp">Options</div>
+  <a href="#exposure">Exposure Research <span>P5</span></a>
+  <div class="grp">Order flow</div>
+  <a href="#orderflow">Order Flow <span>P6</span></a>
+  <a href="#liquidity">Historical Liquidity <span>P6</span></a>
+  <div class="grp">Research</div>
+  <a href="#cross">Cross-Asset <span>P7</span></a>
+  <a href="#quant">Quant Lab <span>P7</span></a>
+  <a href="#assistant">AI Assistant <span>P7</span></a>
+</nav>
+<main>
+
+<!-- ============ JOURNAL ============ -->
+<section class="mod" id="m-journal">
+  <h2>AI Journal</h2>
+  <p class="lede">Log each trade. The journal checks it against your rules, works out R and P&L, and the AI coach reviews it, including your chart screenshot.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>New trade</h3>
+      <div class="form">
+        <label>Date<input type="date" id="j-date"></label>
+        <label>Instrument<select id="j-inst"><option>MNQ</option><option>NQ</option><option>MES</option><option>ES</option><option>MGC</option><option>GC</option></select></label>
+        <label>Session<select id="j-sess"><option>London</option><option>New York</option><option>Asia</option></select></label>
+        <label>Side<select id="j-side"><option>Long</option><option>Short</option></select></label>
+        <label>Contracts<input type="number" id="j-n" value="1" min="1"></label>
+        <label>Entry<input type="number" id="j-entry" step="0.25"></label>
+        <label>Stop<input type="number" id="j-stop" step="0.25"></label>
+        <label>Target<input type="number" id="j-target" step="0.25"></label>
+        <label>Exit<input type="number" id="j-exit" step="0.25"></label>
+        <label>Setup<select id="j-setup"><option>Asia sweep → BOS → FVG</option><option>Other / unplanned</option></select></label>
+        <label>Mood<select id="j-mood"><option>Calm</option><option>FOMO</option><option>Revenge</option><option>Hesitant</option><option>Tired</option></select></label>
+        <label class="chk wide"><input type="checkbox" id="j-news"> Taken within 30 min of red-folder news</label>
+        <label class="chk wide"><input type="checkbox" id="j-plan" checked> I followed my plan</label>
+        <label class="wide">Notes<textarea id="j-notes" placeholder="Why you took it, what you saw, what you felt"></textarea></label>
+        <label class="wide">Chart screenshot (optional, used for the AI review)<input type="file" id="j-img" accept="image/*"></label>
+      </div>
+      <div id="j-preview" class="kv"></div>
+      <div class="row"><button class="primary" id="j-save">Save trade</button><button id="j-saveai">Save and get AI review</button></div>
+      <p class="note" id="j-msg"></p>
+    </div>
+    <div class="card">
+      <h3>Your trades</h3>
+      <p class="note" id="j-store">Saved in this browser.</p>
+      <div class="row" style="margin-top:8px"><button id="j-export">Export JSON</button><label class="row" style="gap:6px"><span class="note" style="margin:0">Import</span><input type="file" id="j-import" accept=".json,application/json" style="width:auto"></label><button id="j-migrate" hidden>Copy trades from this browser</button></div>
+      <div id="j-list"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PERFORMANCE ============ -->
+<section class="mod" id="m-perf">
+  <h2>Performance</h2>
+  <p class="lede">Your journal turned into statistics: equity curve, expectancy, and what breaking your own rules has cost you.</p>
+  <div class="form" style="max-width:520px">
+    <label>Starting balance ($)<input type="number" id="p-start" value="50000"></label>
+    <label>Drawdown floor ($)<input type="number" id="p-floor" value="48000"></label>
+  </div>
+  <div class="kv" id="p-kv"></div>
+  <div class="cv"><canvas id="p-eq"></canvas></div>
+  <p class="note"><span class="amb">━</span> balance after each trade &nbsp; <span class="neg">┅</span> drawdown floor</p>
+  <div class="grid2" style="margin-top:16px">
+    <div class="card"><h3>By session and setup</h3><div class="scroll"><table id="p-by"></table></div></div>
+    <div class="card"><h3>Rules followed vs broken</h3><div class="scroll"><table id="p-rules"></table></div><p class="note" id="p-rulenote"></p></div>
+  </div>
+</section>
+
+<!-- ============ REPLAY ============ -->
+<section class="mod" id="m-replay">
+  <h2>Historical Replay</h2>
+  <p class="lede">Replay real candles one at a time and practise your execution. Entries fill at the current close; stops and targets fill when a later candle touches them, with the stop checked first.</p>
+  <div class="card">
+    <div class="form">
+      <label>Market<select id="r-ds">
+        <option value="nq5">NQ futures · 5-minute (Sep–Nov 2026)</option>
+        <option value="ndx">Nasdaq-100 index · daily</option>
+        <option value="gc">Gold futures · daily</option>
+        <option value="btc1h">Bitcoin · 1-hour</option>
+        <option value="btc">Bitcoin · daily</option>
+        <option value="aapl">Apple · daily (2015–17)</option>
+      </select></label>
+      <label>Start at<input type="date" id="r-date"></label>
+      <label>Speed<select id="r-speed"><option value="1">1 candle/s</option><option value="3" selected>3 candles/s</option><option value="8">8 candles/s</option><option value="20">20 candles/s</option></select></label>
+      <label>Contract<select id="r-pv"><option value="2">MNQ $2/pt</option><option value="20">NQ $20/pt</option><option value="10">MGC $10/pt</option><option value="100">GC $100/pt</option><option value="1">1 unit ($1/pt)</option></select></label>
+      <label>Stop (pts)<input type="number" id="r-stop" value="20" step="0.25"></label>
+      <label>Target (pts)<input type="number" id="r-tgt" value="40" step="0.25"></label>
+    </div>
+    <div class="row">
+      <button id="r-rand">Random start</button><button id="r-play" class="primary">Play</button><button id="r-step">Step ›</button>
+      <span style="flex:1"></span>
+      <button class="buy" id="r-buy">Buy</button><button class="sell" id="r-sell">Sell</button><button id="r-close">Close</button>
+      <label class="chk row" style="gap:6px;font-size:13px"><input type="checkbox" id="r-asia" checked> Asia high/low</label>
+    </div>
+    <div class="cv tall"><canvas id="r-cv"></canvas></div>
+    <p class="note" id="r-info"></p>
+    <div class="kv" id="r-kv"></div>
+    <div class="scroll"><table id="r-trades"></table></div>
+    <p class="note">Keys: Space play/pause · → step · B buy · S sell · C close. The Asia range is 18:00–03:00 New York time (08:00–17:00 Brisbane), shown on the NQ 5-minute data.</p>
+  </div>
+</section>
+
+<!-- ============ CALENDAR ============ -->
+<section class="mod" id="m-calendar">
+  <h2>Economic Calendar</h2>
+  <p class="lede">Scheduled US data releases in Brisbane time, with your no-trade window (30 minutes either side) worked out for each high-impact one.</p>
+  <div class="kv" id="c-kv"></div>
+  <div id="c-list"></div>
+  <p class="note" id="c-src"></p>
+  <div class="warn">FOMC decisions and speeches aren't in this list. Always check ForexFactory (red and orange, USD) before a session.</div>
+</section>
+
+<!-- ============ CENTRAL BANKS ============ -->
+<section class="mod" id="m-cb">
+  <h2>Central Banks and the Economy</h2>
+  <p class="lede">Policy rates and the US numbers that move them, straight from FRED.</p>
+  <div class="grid2" id="cb-cards"></div>
+  <h3 style="margin-top:22px">US economy</h3>
+  <div class="kv" id="cb-macro"></div>
+  <div class="card" style="margin-top:12px">
+    <div class="row"><select id="cb-ser" aria-label="Series"></select></div>
+    <div class="cv"><canvas id="cb-cv"></canvas></div>
+  </div>
+  <p class="note" id="cb-src"></p>
+</section>
+
+<!-- ============ EXPOSURE ============ -->
+<section class="mod" id="m-exposure">
+  <h2>Exposure Research</h2>
+  <p class="lede">Bitcoin options positioning from Deribit: open interest, estimated dealer gamma by strike, the gamma flip level and max pain.</p>
+  <div class="row"><select id="x-exp" aria-label="Expiry"></select></div>
+  <div class="kv" id="x-kv"></div>
+  <div class="grid2">
+    <div class="card"><h3>Estimated dealer gamma by strike</h3><div class="cv"><canvas id="x-gex"></canvas></div><p class="note"><span class="pos">■</span> positive gamma (dealers dampen moves) &nbsp;<span class="neg">■</span> negative (dealers amplify moves) &nbsp;<span class="amb">│</span> spot</p></div>
+    <div class="card"><h3>Open interest by strike</h3><div class="cv"><canvas id="x-oi"></canvas></div><p class="note"><span class="pos">■</span> calls &nbsp;<span class="neg">■</span> puts</p></div>
+  </div>
+  <div class="warn">Gamma here uses the common textbook assumption: customers mostly sell calls and buy puts, so dealers end up long calls (positive gamma) and short puts (negative gamma). Real dealer positioning isn't public, so treat the flip level as a rough guide.</div>
+  <p class="note" id="x-src"></p>
+</section>
+
+<!-- ============ ORDER FLOW ============ -->
+<section class="mod" id="m-orderflow">
+  <h2>Order Flow Research</h2>
+  <p class="lede">Built from every individual Bitcoin trade. Binance marks which side was the aggressor, so buying and selling pressure is measured, not guessed.</p>
+  <div class="row"><select id="o-tf" aria-label="Candle size"><option value="60">1-minute candles</option><option value="300" selected>5-minute candles</option></select></div>
+  <div class="kv" id="o-kv"></div>
+  <div class="grid2" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+    <div class="card"><h3>Price, delta and CVD</h3><div class="cv tall"><canvas id="o-cv"></canvas></div><p class="note">Bars under the chart: delta (aggressive buys minus sells) per candle. <span class="amb">━</span> cumulative volume delta.</p></div>
+    <div class="card"><h3>Volume profile</h3><div class="cv tall"><canvas id="o-vp"></canvas></div><p class="note"><span class="amb">━</span> point of control · shaded: 70% value area</p></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>Largest prints</h3><div class="scroll"><table id="o-big"></table></div></div>
+  <p class="note" id="o-src"></p>
+</section>
+
+<!-- ============ LIQUIDITY ============ -->
+<section class="mod" id="m-liquidity">
+  <h2>Historical Liquidity</h2>
+  <p class="lede">Where Bitcoin actually traded over the last 1,000 hours. High-volume nodes tend to act like magnets and low-volume nodes like air pockets.</p>
+  <div class="kv" id="l-kv"></div>
+  <div class="card"><div class="cv tall"><canvas id="l-cv"></canvas></div><p class="note"><span class="pos">━</span> high-volume nodes &nbsp;<span class="neg">┅</span> low-volume nodes &nbsp;<span class="amb">━</span> last price</p></div>
+  <div class="card" style="margin-top:16px"><h3>Nodes</h3><div class="scroll"><table id="l-nodes"></table></div></div>
+</section>
+
+<!-- ============ CROSS ASSET ============ -->
+<section class="mod" id="m-cross">
+  <h2>Cross-Asset</h2>
+  <p class="lede">How Nasdaq, gold, Bitcoin, yields, volatility and the dollar move together. Correlations change over time, so compare windows.</p>
+  <div class="row"><select id="cx-win" aria-label="Window"><option value="60">Last 60 days</option><option value="120" selected>Last 120 days</option><option value="250">Last 250 days</option></select></div>
+  <div class="grid2" style="margin-top:12px">
+    <div class="card"><h3>Correlation of daily changes</h3><div class="scroll"><table class="corr" id="cx-mat"></table></div><p class="note" id="cx-note"></p></div>
+    <div class="card"><h3>Rolling 60-day correlation</h3><div class="row"><select id="cx-a"></select><select id="cx-b"></select></div><div class="cv short"><canvas id="cx-roll"></canvas></div></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>Performance over the window (start = 100)</h3><div class="cv"><canvas id="cx-perf"></canvas></div><p class="note" id="cx-leg"></p></div>
+</section>
+
+<!-- ============ QUANT LAB ============ -->
+<section class="mod" id="m-quant">
+  <h2>Quant Lab</h2>
+  <p class="lede">The statistical checks a quant would run before trusting any pattern: distribution, fat tails, autocorrelation, mean reversion vs trend, and time-of-day effects with t-statistics.</p>
+  <div class="row"><select id="q-ds" aria-label="Dataset">
+    <option value="nq5">NQ futures · 5-minute</option><option value="ndx">Nasdaq-100 · daily</option><option value="gc">Gold · daily</option><option value="btc">Bitcoin · daily</option><option value="btc1h">Bitcoin · 1-hour</option><option value="aapl">Apple · daily</option></select></div>
+  <div class="kv" id="q-kv"></div>
+  <div class="grid2">
+    <div class="card"><h3>Return distribution vs a bell curve</h3><div class="cv"><canvas id="q-hist"></canvas></div><p class="note" id="q-histnote"></p></div>
+    <div class="card"><h3>Autocorrelation (lags 1–20)</h3><div class="cv"><canvas id="q-acf"></canvas></div><p class="note">Bars outside the dashed band (±2/√n) are unlikely to be pure chance. Expect about 1 in 20 to cross by luck.</p></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3 id="q-seasT">By time of day (Brisbane)</h3><div class="scroll"><table id="q-seas"></table></div><p class="note" id="q-seasnote"></p></div>
+</section>
+
+<!-- ============ AI ASSISTANT ============ -->
+<section class="mod" id="m-assistant">
+  <h2>AI Assistant</h2>
+  <p class="lede">Ask about the markets, your journal or a concept. It pulls numbers from the terminal's own data with tools rather than guessing, and says when the data doesn't cover something.</p>
+  <div class="card">
+    <div class="chat" id="a-chat" aria-live="polite"></div>
+    <div class="sugg" id="a-sugg"></div>
+    <div class="row"><input id="a-in" placeholder="Ask anything…" style="flex:1;font-family:Inter,sans-serif" aria-label="Question"><button class="primary" id="a-send">Ask</button><button id="a-clear">New chat</button></div>
+    <p class="note" id="a-status"></p>
+  </div>
+</section>
+
+</main>
+</div>
+
+<script>
+{
+/* ================= helpers ================= */
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = (v, d = 1) => (v >= 0 ? "+" : "") + (v * 100).toFixed(d) + "%";
+const money = (v, d = 0) => (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString("en-AU", {minimumFractionDigits:d, maximumFractionDigits:d});
+const nf = (v, d = 2) => v.toLocaleString("en-AU", {minimumFractionDigits:d, maximumFractionDigits:d});
+const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
+const sd = a => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, a.length - 1)); };
+const mn = a => a.reduce((m, x) => x < m ? x : m, Infinity), mx = a => a.reduce((m, x) => x > m ? x : m, -Infinity);
+const kv = (el, rows) => { el.innerHTML = rows.map(([k, v, c]) => `<div><span>${esc(k)}</span><b class="${c || ""}">${esc(v)}</b></div>`).join(""); };
+const BNE = "Australia/Brisbane";
+const fBne = new Intl.DateTimeFormat("en-AU", {timeZone:BNE, weekday:"short", day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
+const fDay = t => new Date(t * 1000).toLocaleDateString("en-AU", {day:"numeric", month:"short", year:"numeric", timeZone:"UTC"});
+const fBneT = t => fBne.format(new Date(t * 1000));
+function ctx(cv) { const dpr = Math.min(devicePixelRatio, 2), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return {}; cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.font = "11px 'JetBrains Mono', monospace"; return {g, W, H}; }
+const redraw = new Map(); const ro = new ResizeObserver(es => es.forEach(e => { const f = redraw.get(e.target); if (f) f(); }));
+const watch = (id, fn) => { const c = $(id); redraw.set(c, fn); ro.observe(c); };
+const CL = window.claude && typeof window.claude.use === "function" ? window.claude : null;
+const capCache = {}; const cap = n => capCache[n] || (capCache[n] = CL ? CL.use(n).catch(() => null) : Promise.resolve(null));
+
+/* ================= data ================= */
+const DS = {nq5:{file:"nq_5m.json", name:"NQ futures 5m", intraday:true}, ndx:{file:"ndx_1d.json", name:"Nasdaq-100"}, gc:{file:"gc_1d.json", name:"Gold futures"},
+  btc:{file:"btc_1d.json", name:"Bitcoin"}, btc1h:{file:"btc_1h.json", name:"Bitcoin 1h", intraday:true}, aapl:{file:"aapl_1d.json", name:"Apple"}};
+const jcache = {};
+const getJSON = f => jcache[f] || (jcache[f] = fetch("data/" + f).then(r => { if (!r.ok) throw new Error("Could not load " + f); return r.json(); }));
+const bars = async k => { const j = await getJSON(DS[k].file); return j._b || (j._b = j.rows.map(x => ({t:x[0], o:x[1], h:x[2], l:x[3], c:x[4], v:x[5] || 0, tb:x[6]}))); };
+
+/* ================= charts ================= */
+function candleChart(cv, rows, o = {}) {
+  const {g, W, H} = ctx(cv); if (!g || !rows.length) return null;
+  const extra = (o.hlines || []).map(h => h.v);
+  let hi = Math.max(mx(rows.map(x => x.h)), ...extra), lo = Math.min(mn(rows.map(x => x.l)), ...extra); const pad = (hi - lo) * .06 || 1; hi += pad; lo -= pad;
+  const L = 6, R = W - 64, B = H - 20, Y = v => 8 + (hi - v) / (hi - lo) * (B - 8), w = (R - L) / rows.length;
+  g.textBaseline = "middle";
+  for (let k = 0; k <= 5; k++) { const v = lo + (hi - lo) * k / 5, y = Y(v); g.strokeStyle = "#141c26"; g.beginPath(); g.moveTo(L, y); g.lineTo(R, y); g.stroke(); g.fillStyle = "#93a1b0"; g.fillText(o.fy ? o.fy(v) : nf(v, v > 1000 ? 0 : 2), R + 6, y); }
+  rows.forEach((d, i) => { const x = L + i * w, up = d.c >= d.o; g.strokeStyle = g.fillStyle = up ? "#22d39b" : "#ff5466";
+    g.beginPath(); g.moveTo(x + w / 2, Y(d.h)); g.lineTo(x + w / 2, Y(d.l)); g.stroke();
+    g.fillRect(x + Math.max(.5, w * .15), Math.min(Y(d.o), Y(d.c)), Math.max(1, w * .7), Math.max(1, Math.abs(Y(d.o) - Y(d.c)))); });
+  (o.hlines || []).forEach(h => { g.setLineDash(h.dash || []); g.strokeStyle = h.col; g.lineWidth = 1.2; g.beginPath(); g.moveTo(L + (h.from || 0) * w, Y(h.v)); g.lineTo(R, Y(h.v)); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+    if (h.label) { g.fillStyle = h.col; g.fillText(h.label, L + 4 + (h.from || 0) * w, Y(h.v) - 8); } });
+  (o.marks || []).forEach(m => { g.fillStyle = m.col; g.beginPath(); const x = L + m.i * w + w / 2, y = Y(m.v); if (m.shape === "up") { g.moveTo(x, y + 4); g.lineTo(x - 5, y + 12); g.lineTo(x + 5, y + 12); } else if (m.shape === "dn") { g.moveTo(x, y - 4); g.lineTo(x - 5, y - 12); g.lineTo(x + 5, y - 12); } else g.arc(x, y, 3.5, 0, 7); g.fill(); });
+  if (o.xlab) { g.fillStyle = "#93a1b0"; g.textBaseline = "alphabetic"; g.fillText(o.xlab(rows[0].t), L, H - 4); const s = o.xlab(rows[rows.length - 1].t); g.fillText(s, R - g.measureText(s).width, H - 4); }
+  return {Y, w, L, R};
+}
+function lineChart(cv, sets, o = {}) {
+  const {g, W, H} = ctx(cv); if (!g) return;
+  const xs = sets.flatMap(s => s.pts.map(p => p[0])), ys = sets.flatMap(s => s.pts.map(p => p[1])).concat(o.ylines || []); if (!xs.length) return;
+  let x0 = mn(xs), x1 = mx(xs), y0 = mn(ys), y1 = mx(ys); if (o.y0 != null) y0 = Math.min(y0, o.y0); if (o.y1 != null) y1 = Math.max(y1, o.y1); const pad = (y1 - y0) * .06 || 1; y0 -= pad; y1 += pad;
+  const L = 6, R = W - 62, B = H - 20, X = x => L + (x - x0) / ((x1 - x0) || 1) * (R - L), Y = y => 8 + (y1 - y) / (y1 - y0) * (B - 8);
+  g.textBaseline = "middle";
+  for (let k = 0; k <= 4; k++) { const v = y0 + (y1 - y0) * k / 4; g.strokeStyle = "#141c26"; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(R, Y(v)); g.stroke(); g.fillStyle = "#93a1b0"; g.fillText(o.fy ? o.fy(v) : nf(v), R + 6, Y(v)); }
+  (o.ylines || []).forEach((v, i) => { g.setLineDash([4, 4]); g.strokeStyle = (o.ylcol || [])[i] || "#3a4a5a"; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(R, Y(v)); g.stroke(); g.setLineDash([]); });
+  sets.forEach(s => { g.strokeStyle = s.col; g.lineWidth = s.w || 1.6; g.setLineDash(s.dash || []); g.beginPath(); s.pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke(); g.setLineDash([]); g.lineWidth = 1; });
+  if (o.fx) { g.fillStyle = "#93a1b0"; g.textBaseline = "alphabetic"; g.fillText(o.fx(x0), L, H - 4); const s = o.fx(x1); g.fillText(s, R - g.measureText(s).width, H - 4); }
+}
+
+/* ================= routing ================= */
+const inits = {}, shows = {}; let current = null;
+function route() {
+  let id = (location.hash || "#journal").slice(1); if (!$("#m-" + id)) id = "journal";
+  $$(".mod").forEach(m => m.classList.toggle("on", m.id === "m-" + id));
+  $$("#rail a").forEach(a => a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + id)); $$("#rail a[aria-current]").forEach(a => a.setAttribute("aria-current", "page"));
+  current = id;
+  if (inits[id] && !inits[id].done) { inits[id].done = true; inits[id](); }
+  if (shows[id]) shows[id]();
+}
+addEventListener("hashchange", route);
+const tick = () => $("#ck").textContent = new Intl.DateTimeFormat("en-AU", {timeZone:BNE, hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).format(new Date());
+tick(); setInterval(tick, 30000);
+
+/* ================= JOURNAL ================= */
+const PV = {MNQ:2, NQ:20, MES:5, ES:50, MGC:10, GC:100}, FEE = 1.24;
+const J = {trades:[], mode:"local", col:null};
+const loadLocal = () => { try { return JSON.parse(localStorage.getItem("meridian-journal") || "[]"); } catch (e) { return []; } };
+const saveLocal = () => { try { localStorage.setItem("meridian-journal", JSON.stringify(J.trades)); } catch (e) {} };
+function calc(t) {
+  const dir = t.side === "Long" ? 1 : -1, risk = Math.abs(t.entry - t.stop), pts = (t.exit - t.entry) * dir, pv = PV[t.inst] || 2;
+  return {risk, pts, r:risk ? pts / risk : 0, pnl:pts * pv * t.n - FEE * t.n, tgtR:risk ? Math.abs(t.target - t.entry) / risk : 0, riskUsd:risk * pv * t.n};
+}
+function rules(t, all) {
+  const c = calc(t), sameDay = all.filter(x => x.date === t.date).length;
+  return [["Stop ≤ 40 points", c.risk <= 40], ["Target ≥ 2R", c.tgtR >= 1.999], ["Only trade of the day", sameDay <= 1], ["Outside news window", !t.news], ["Followed the plan", !!t.plan], ["Planned setup", t.setup !== "Other / unplanned"]];
+}
+const sorted = () => J.trades.slice().sort((a, b) => (a.date + (a.created || "")).localeCompare(b.date + (b.created || "")));
+function readForm() {
+  const v = id => $(id).value, n = id => parseFloat($(id).value);
+  return {date:v("#j-date"), inst:v("#j-inst"), sess:v("#j-sess"), side:v("#j-side"), n:Math.max(1, n("#j-n") || 1), entry:n("#j-entry"), stop:n("#j-stop"), target:n("#j-target"), exit:n("#j-exit"),
+    setup:v("#j-setup"), mood:v("#j-mood"), news:$("#j-news").checked, plan:$("#j-plan").checked, notes:v("#j-notes").slice(0, 2000)};
+}
+const valid = t => t.date && [t.entry, t.stop, t.target, t.exit].every(isFinite);
+function preview() {
+  const t = readForm(); if (![t.entry, t.stop].every(isFinite)) { $("#j-preview").innerHTML = ""; return; }
+  const c = calc({...t, target:isFinite(t.target) ? t.target : t.entry, exit:isFinite(t.exit) ? t.exit : t.entry});
+  const rows = [["Risk", nf(c.risk) + " pts · " + money(c.riskUsd, 2), c.risk > 40 ? "neg" : ""]];
+  if (isFinite(t.target)) rows.push(["Target", nf(c.tgtR, 1) + "R", c.tgtR < 2 ? "neg" : "pos"]);
+  if (isFinite(t.exit)) rows.push(["Result", (c.r >= 0 ? "+" : "") + nf(c.r) + "R · " + money(c.pnl, 2), c.pnl >= 0 ? "pos" : "neg"]);
+  kv($("#j-preview"), rows);
+}
+$$("#m-journal .form input, #m-journal .form select").forEach(el => el.addEventListener("input", preview));
+let jImg = null; $("#j-img").onchange = e => { jImg = e.target.files[0] || null; };
+async function saveTrade(withAI) {
+  const t = readForm(); if (!valid(t)) { $("#j-msg").textContent = "Fill in date, entry, stop, target and exit first."; return; }
+  t.id = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); t.created = new Date().toISOString();
+  try {
+    if (J.mode === "cloud") await J.col.doc(t.id).set(t); else { J.trades.push(t); saveLocal(); renderJournal(); }
+  } catch (e) { $("#j-msg").textContent = "Couldn't save: " + (e.message || e.code); return; }
+  $("#j-msg").textContent = "Saved."; const img = jImg;
+  ["#j-entry", "#j-stop", "#j-target", "#j-exit", "#j-notes"].forEach(id => $(id).value = ""); $("#j-img").value = ""; jImg = null; preview();
+  if (withAI) review(t, img);
+}
+$("#j-save").onclick = () => saveTrade(false); $("#j-saveai").onclick = () => saveTrade(true);
+async function updateTrade(t, patch) {
+  Object.assign(t, patch);
+  if (J.mode === "cloud") { try { await J.col.doc(t.id).update(patch); } catch (e) { $("#j-msg").textContent = "Couldn't save the review: " + (e.message || e.code); } }
+  else { saveLocal(); renderJournal(); }
+}
+async function delTrade(id) {
+  if (!confirm("Delete this trade?")) return;
+  if (J.mode === "cloud") { try { await J.col.doc(id).delete(); } catch (e) { $("#j-msg").textContent = "Couldn't delete: " + (e.message || e.code); } }
+  else { J.trades = J.trades.filter(x => x.id !== id); saveLocal(); renderJournal(); }
+}
+const RULES_TXT = "Account: funded futures evaluation with a hard drawdown floor. Rules: 1 MNQ contract; at most 1 trade per day; stop no wider than 40 points; target at least 2R; no trades from 30 minutes before to 30 minutes after red-folder news. Setup: on the 5-minute chart price sweeps the Asia session high or low and closes back inside, then a 1-minute break of structure, then entry in the fair value gap.";
+function reviewPrompt(t, hasImg) {
+  const c = calc(t), r = rules(t, J.trades);
+  return `You are a strict but encouraging trading coach reviewing one trade by a high-school student learning futures trading.\n\n${RULES_TXT}\n\nTrade (JSON): ${JSON.stringify({date:t.date, instrument:t.inst, session:t.sess, side:t.side, contracts:t.n, entry:t.entry, stop:t.stop, target:t.target, exit:t.exit, setup:t.setup, mood:t.mood, newsWindow:t.news, followedPlan:t.plan, notes:t.notes})}\nComputed: risk ${c.risk} points, target ${c.tgtR.toFixed(2)}R, result ${c.r.toFixed(2)}R, P&L ${c.pnl.toFixed(2)} USD after fees. Automatic rule checks: ${r.map(([k, v]) => k + "=" + (v ? "pass" : "FAIL")).join("; ")}.\n${hasImg ? "A chart screenshot is attached. Describe only what is actually visible in it; if the timeframe, date or levels can't be seen, say so instead of guessing.\n" : "No screenshot was provided, so don't comment on chart details.\n"}Judge the process, not just the outcome: a rule-following loss can be a good trade and a rule-breaking win a bad one. Do not invent prices, news or events.\n\nReply with JSON only, no other text, in exactly this shape:\n{"grade":"A|B|C|D|F","summary":"one or two sentences","good":["..."],"mistakes":["..."],"next":["one concrete thing to do next time", "..."],"chart":"what the screenshot shows, or empty string"}`;
+}
+async function review(t, img) {
+  const box = document.querySelector(`[data-rv="${t.id}"]`); const say = s => { const b = document.querySelector(`[data-rv="${t.id}"]`); if (b) b.textContent = s; };
+  say("Asking the AI coach…");
+  const sample = await cap("sample");
+  const prompt = reviewPrompt(t, !!img);
+  if (!sample) {
+    say("");
+    const b = document.querySelector(`[data-rv="${t.id}"]`); if (!b) return;
+    const btn = document.createElement("button"); btn.textContent = "Copy review prompt"; btn.onclick = async () => { try { await navigator.clipboard.writeText(prompt); btn.textContent = "Copied: paste it into claude.ai"; } catch (e) { btn.textContent = "Couldn't copy"; } };
+    const p = document.createElement("p"); p.className = "note"; p.textContent = "The built-in AI review works when this page is opened as a Claude artifact. Here, copy the prompt and paste it into claude.ai along with your screenshot.";
+    b.append(p, btn); return;
+  }
+  const opts = {modelTier:"default"};
+  if (img) { const lim = await sample.limits().catch(() => null); if (lim && lim.images && img.size <= lim.images.maxInputBytes) opts.images = [img]; }
+  try {
+    const res = await sample.json(prompt, opts);
+    if (!res || typeof res !== "object") throw {message:"The reply wasn't in the expected format."};
+    const rv = {grade:String(res.grade || "?").slice(0, 2), summary:String(res.summary || ""), good:(res.good || []).map(String).slice(0, 6), mistakes:(res.mistakes || []).map(String).slice(0, 6), next:(res.next || []).map(String).slice(0, 6), chart:String(res.chart || ""), at:new Date().toISOString(), img:!!opts.images};
+    await updateTrade(t, {review:rv}); renderJournal();
+  } catch (e) {
+    say(e && e.code === "not_granted" ? "AI review wasn't allowed. You can enable it from the artifact's Permissions menu." : e && e.code === "rate_limited" ? "Too many AI requests right now. Try again in a minute." : "The AI review failed: " + ((e && e.message) || "unknown error"));
+  }
+}
+function reviewHTML(rv) {
+  const li = a => a.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="note">None.</p>`;
+  return `<div class="row" style="gap:12px"><span class="grade">${esc(rv.grade)}</span><span>${esc(rv.summary)}</span></div>
+    ${rv.chart ? `<p class="note"><b>Chart:</b> ${esc(rv.chart)}</p>` : ""}
+    <div class="grid2" style="gap:10px;margin-top:6px"><div><b class="pos">Done well</b>${li(rv.good)}</div><div><b class="neg">Mistakes</b>${li(rv.mistakes)}</div></div>
+    <div><b class="amb">Next time</b>${li(rv.next)}</div><p class="note">AI review · ${esc(new Date(rv.at).toLocaleString("en-AU", {timeZone:BNE}))}${rv.img ? " · with screenshot" : ""}</p>`;
+}
+function renderJournal() {
+  const list = sorted().reverse();
+  $("#j-list").innerHTML = list.length ? "" : `<p class="note">No trades yet. Log your first one on the left.</p>`;
+  list.forEach(t => {
+    const c = calc(t), rs = rules(t, J.trades), d = document.createElement("div"); d.className = "trade";
+    d.innerHTML = `<div class="hd"><b>${esc(t.date)}</b><span>${esc(t.inst)} · ${esc(t.side)} ×${esc(t.n)} · ${esc(t.sess)}</span><span style="margin-left:auto" class="num ${c.pnl >= 0 ? "pos" : "neg"}">${(c.r >= 0 ? "+" : "") + nf(c.r)}R · ${money(c.pnl, 2)}</span></div>
+      <div class="note">Entry ${esc(t.entry)} · stop ${esc(t.stop)} · target ${esc(t.target)} · exit ${esc(t.exit)} · ${esc(t.setup)} · mood: ${esc(t.mood)}</div>
+      <div class="row" style="gap:5px;margin-top:6px">${rs.map(([k, v]) => `<span class="chip ${v ? "ok" : "bad"}">${v ? "✓" : "✗"} ${esc(k)}</span>`).join("")}</div>
+      ${t.notes ? `<p class="note">${esc(t.notes)}</p>` : ""}
+      <div class="review" data-rv="${esc(t.id)}">${t.review ? reviewHTML(t.review) : ""}</div>
+      <div class="row" style="margin-top:8px"><button data-ai="${esc(t.id)}">${t.review ? "Review again" : "AI review"}</button><button data-del="${esc(t.id)}">Delete</button></div>`;
+    $("#j-list").appendChild(d);
+  });
+  $$("[data-ai]").forEach(b => b.onclick = () => { const t = J.trades.find(x => x.id === b.dataset.ai); if (t) review(t, null); });
+  $$("[data-del]").forEach(b => b.onclick = () => delTrade(b.dataset.del));
+  if (current === "perf") renderPerf();
+}
+$("#j-export").onclick = () => { const blob = new Blob([JSON.stringify(sorted(), null, 1)], {type:"application/json"}); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "meridian-journal.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+$("#j-import").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const arr = JSON.parse(await f.text()); if (!Array.isArray(arr)) throw new Error("not a list");
+    const ok = arr.filter(t => t && valid(t)).map(t => ({...t, id:t.id || "t" + Math.random().toString(36).slice(2), review:t.review || null}));
+    for (const t of ok) { if (J.mode === "cloud") await J.col.doc(String(t.id)).set(t); else if (!J.trades.some(x => x.id === t.id)) J.trades.push(t); }
+    if (J.mode !== "cloud") { saveLocal(); renderJournal(); } $("#j-msg").textContent = `Imported ${ok.length} trades.`;
+  } catch (err) { $("#j-msg").textContent = "Import failed: " + err.message; }
+  e.target.value = "";
+};
+$("#j-date").value = new Date().toLocaleDateString("en-CA", {timeZone:BNE});
+J.trades = loadLocal(); renderJournal(); preview();
+(async () => {
+  const [db, user] = await Promise.all([cap("db"), cap("user")]); if (!db || !user) return;
+  let id = null; try { id = await user.id(); } catch (e) {} if (!id) return;
+  J.col = db.collection("data/users/" + id + "/trades"); J.mode = "cloud"; J.trades = [];
+  $("#j-store").textContent = "Saved privately to your Claude account. Only you can see these trades.";
+  J.col.onSnapshot(s => { J.trades = s.docs.map(d => ({...d.data(), id:d.id})); renderJournal(); }, e => { $("#j-store").textContent = "Couldn't load your saved trades: " + (e.message || e.code); });
+  const local = loadLocal(); if (local.length) { const b = $("#j-migrate"); b.hidden = false; b.textContent = `Copy ${local.length} trades from this browser`;
+    b.onclick = async () => { b.disabled = true; for (const t of local) await J.col.doc(String(t.id)).set(t).catch(() => {}); b.textContent = "Copied"; }; }
+})();
+
+/* ================= PERFORMANCE ================= */
+function perfStats() {
+  const ts = sorted(); const cs = ts.map(t => ({t, c:calc(t), ok:rules(t, J.trades).every(r => r[1])}));
+  const pnl = cs.map(x => x.c.pnl), rs = cs.map(x => x.c.r), wins = cs.filter(x => x.c.pnl > 0), losses = cs.filter(x => x.c.pnl <= 0);
+  const gw = wins.reduce((s, x) => s + x.c.pnl, 0), gl = -losses.reduce((s, x) => s + x.c.pnl, 0);
+  let bal = 0, peak = 0, dd = 0; pnl.forEach(p => { bal += p; peak = Math.max(peak, bal); dd = Math.min(dd, bal - peak); });
+  const grp = f => { const m = {}; cs.forEach(x => { const k = f(x); (m[k] = m[k] || []).push(x); }); return Object.entries(m).map(([k, a]) => ({k, n:a.length, win:a.filter(x => x.c.pnl > 0).length / a.length, r:mean(a.map(x => x.c.r)), pnl:a.reduce((s, x) => s + x.c.pnl, 0)})); };
+  return {n:cs.length, net:pnl.reduce((s, x) => s + x, 0), win:cs.length ? wins.length / cs.length : 0, avgR:mean(rs), pf:gl ? gw / gl : (gw ? Infinity : 0), maxDD:dd,
+    bySess:grp(x => x.t.sess), bySetup:grp(x => x.t.setup), byRules:grp(x => x.ok ? "All rules followed" : "At least one rule broken"),
+    ruleBreaks:Object.fromEntries(rules({entry:0, stop:0, target:0, exit:0}, []).map(([k]) => [k, cs.filter(x => !rules(x.t, J.trades).find(r => r[0] === k)[1]).length])), cs};
+}
+function renderPerf() {
+  const p = perfStats(), start = +$("#p-start").value || 0, floor = +$("#p-floor").value || 0;
+  kv($("#p-kv"), [["Trades", String(p.n)], ["Net P&L", money(p.net, 2), p.net >= 0 ? "pos" : "neg"], ["Win rate", (p.win * 100).toFixed(0) + "%"], ["Expectancy", (p.avgR >= 0 ? "+" : "") + nf(p.avgR) + "R", p.avgR >= 0 ? "pos" : "neg"], ["Profit factor", isFinite(p.pf) ? nf(p.pf) : "∞"], ["Max drawdown", money(p.maxDD, 2), "neg"], ["Balance", money(start + p.net, 2)], ["Room to floor", money(start + p.net - floor, 2), start + p.net - floor < 500 ? "neg" : ""]]);
+  let b = start; const pts = [[0, start]].concat(p.cs.map((x, i) => [i + 1, b += x.c.pnl]));
+  lineChart($("#p-eq"), [{pts, col:"#ffb020", w:2}], {ylines:[floor], ylcol:["#ff5466"], fy:v => money(v), fx:i => i ? "trade " + i : "start"});
+  const row = g => `<tr><td>${esc(g.k)}</td><td>${g.n}</td><td>${(g.win * 100).toFixed(0)}%</td><td class="${g.r >= 0 ? "pos" : "neg"}">${(g.r >= 0 ? "+" : "") + nf(g.r)}R</td><td class="${g.pnl >= 0 ? "pos" : "neg"}">${money(g.pnl, 2)}</td></tr>`;
+  const head = `<thead><tr><th>Group</th><th>Trades</th><th>Win</th><th>Avg R</th><th>P&L</th></tr></thead>`;
+  $("#p-by").innerHTML = p.n ? head + `<tbody>${p.bySess.map(row).join("")}<tr><td colspan="5"></td></tr>${p.bySetup.map(row).join("")}</tbody>` : `<tr><td>No trades yet.</td></tr>`;
+  $("#p-rules").innerHTML = p.n ? head + `<tbody>${p.byRules.map(row).join("")}</tbody>` : `<tr><td>No trades yet.</td></tr>`;
+  const br = Object.entries(p.ruleBreaks).filter(([, v]) => v).map(([k, v]) => `${k}: broken ${v}×`);
+  $("#p-rulenote").textContent = p.n ? (br.length ? br.join(" · ") : "No rule breaks so far.") + (p.n < 30 ? ` Only ${p.n} trades, so these numbers are still mostly noise. Aim for 30+.` : "") : "";
+}
+shows.perf = renderPerf; ["#p-start", "#p-floor"].forEach(id => $(id).addEventListener("input", renderPerf)); watch("#p-eq", () => current === "perf" && renderPerf());
+
+/* ================= REPLAY ================= */
+const RP = {k:null, rows:[], i:0, start:0, play:false, timer:null, open:null, trades:[], ny:null};
+const nyF = new Intl.DateTimeFormat("en-US", {timeZone:"America/New_York", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
+function nyInfo(rows) { // session key (date of t+6h in NY) and whether the bar is in the Asia window 18:00–03:00 NY
+  return rows.map(b => { const p = {}; for (const x of nyF.formatToParts(new Date(b.t * 1000))) p[x.type] = x.value; const m = (+p.hour % 24) * 60 + +p.minute;
+    const s = {}; for (const x of nyF.formatToParts(new Date((b.t + 6 * 3600) * 1000))) s[x.type] = x.value; return {key:s.year + s.month + s.day, asia:m >= 1080 || m < 180}; });
+}
+async function rpLoad(k, keep) {
+  RP.k = k; RP.rows = await bars(k); RP.ny = DS[k].intraday && k === "nq5" ? nyInfo(RP.rows) : null;
+  const d = $("#r-date"); d.min = new Date(RP.rows[100].t * 1000).toISOString().slice(0, 10); d.max = new Date(RP.rows[RP.rows.length - 2].t * 1000).toISOString().slice(0, 10);
+  if (!keep) rpRandom(); else rpDraw();
+}
+function rpSeek(i) { rpPause(); RP.i = Math.max(60, Math.min(RP.rows.length - 2, i)); RP.start = RP.i; RP.open = null; RP.trades = []; $("#r-date").value = new Date(RP.rows[RP.i].t * 1000).toISOString().slice(0, 10); rpDraw(); }
+function rpRandom() { rpSeek(100 + Math.floor(Math.random() * (RP.rows.length - 400))); }
+$("#r-date").onchange = e => { const t = Date.parse(e.target.value + "T00:00:00Z") / 1000; const i = RP.rows.findIndex(b => b.t >= t); if (i > 0) rpSeek(i); };
+$("#r-rand").onclick = rpRandom; $("#r-ds").onchange = e => rpLoad(e.target.value);
+function rpPause() { RP.play = false; clearInterval(RP.timer); $("#r-play").textContent = "Play"; }
+function rpToggle() { if (RP.play) return rpPause(); RP.play = true; $("#r-play").textContent = "Pause"; RP.timer = setInterval(rpStep, 1000 / +$("#r-speed").value); }
+$("#r-play").onclick = rpToggle; $("#r-speed").onchange = () => { if (RP.play) { rpPause(); rpToggle(); } };
+function rpStep() {
+  if (RP.i >= RP.rows.length - 1) { rpPause(); $("#r-info").textContent = "End of data."; return; }
+  RP.i++; const b = RP.rows[RP.i], o = RP.open;
+  if (o) { let px = null, why = "";
+    if (o.dir > 0) { if (b.l <= o.stop) { px = Math.min(o.stop, b.o); why = "stop"; } else if (b.h >= o.tgt) { px = Math.max(o.tgt, b.o); why = "target"; } }
+    else { if (b.h >= o.stop) { px = Math.max(o.stop, b.o); why = "stop"; } else if (b.l <= o.tgt) { px = Math.min(o.tgt, b.o); why = "target"; } }
+    if (px != null) rpExit(px, why); }
+  rpDraw();
+}
+$("#r-step").onclick = () => { rpPause(); rpStep(); };
+function rpEnter(dir) {
+  if (RP.open) return; const b = RP.rows[RP.i], s = +$("#r-stop").value, tg = +$("#r-tgt").value; if (!(s > 0 && tg > 0)) return;
+  RP.open = {dir, i:RP.i, px:b.c, stop:b.c - dir * s, tgt:b.c + dir * tg, pv:+$("#r-pv").value}; rpDraw();
+}
+function rpExit(px, why) { const o = RP.open; if (!o) return; const pts = (px - o.px) * o.dir; RP.trades.push({...o, x:RP.i, xpx:px, pts, usd:pts * o.pv - (o.pv <= 2 ? FEE : o.pv <= 20 ? 4 : 0), why}); RP.open = null; }
+$("#r-buy").onclick = () => rpEnter(1); $("#r-sell").onclick = () => rpEnter(-1); $("#r-close").onclick = () => { if (RP.open) { rpExit(RP.rows[RP.i].c, "manual"); rpDraw(); } };
+addEventListener("keydown", e => { if (current !== "replay" || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || e.metaKey || e.ctrlKey) return;
+  const k = e.key.toLowerCase(); if (k === " ") { e.preventDefault(); rpToggle(); } else if (k === "arrowright") { e.preventDefault(); rpPause(); rpStep(); } else if (k === "b") rpEnter(1); else if (k === "s") rpEnter(-1); else if (k === "c") $("#r-close").click(); });
+function rpDraw() {
+  if (!RP.rows.length) return;
+  const a = Math.max(0, RP.i - 119), rows = RP.rows.slice(a, RP.i + 1), hl = [], marks = [];
+  if (RP.ny && $("#r-asia").checked) { const key = RP.ny[RP.i].key; let hi = -Infinity, lo = Infinity, first = null;
+    for (let j = RP.i; j >= 0 && RP.ny[j].key === key; j--) if (RP.ny[j].asia) { hi = Math.max(hi, RP.rows[j].h); lo = Math.min(lo, RP.rows[j].l); first = j; }
+    if (first !== null) { const from = Math.max(0, first - a); hl.push({v:hi, col:"#b4a7ff", dash:[6, 4], label:"Asia H", from}, {v:lo, col:"#b4a7ff", dash:[6, 4], label:"Asia L", from}); } }
+  if (RP.open) { const o = RP.open; hl.push({v:o.px, col:"#e8edf2", label:"entry", from:Math.max(0, o.i - a)}, {v:o.stop, col:"#ff5466", dash:[4, 3], label:"stop", from:Math.max(0, o.i - a)}, {v:o.tgt, col:"#22d39b", dash:[4, 3], label:"target", from:Math.max(0, o.i - a)});
+    marks.push({i:o.i - a, v:o.dir > 0 ? RP.rows[o.i].l : RP.rows[o.i].h, col:o.dir > 0 ? "#22d39b" : "#ff5466", shape:o.dir > 0 ? "up" : "dn"}); }
+  RP.trades.forEach(t => { if (t.i >= a) marks.push({i:t.i - a, v:t.dir > 0 ? RP.rows[t.i].l : RP.rows[t.i].h, col:t.dir > 0 ? "#22d39b" : "#ff5466", shape:t.dir > 0 ? "up" : "dn"}); if (t.x >= a) marks.push({i:t.x - a, v:t.xpx, col:"#ffb020"}); });
+  const intr = DS[RP.k].intraday;
+  candleChart($("#r-cv"), rows, {hlines:hl, marks, xlab:t => intr ? fBneT(t) : fDay(t)});
+  const b = RP.rows[RP.i]; let live = "";
+  if (RP.open) { const o = RP.open, pts = (b.c - o.px) * o.dir; live = ` · open ${o.dir > 0 ? "long" : "short"}: ${(pts >= 0 ? "+" : "") + nf(pts)} pts (${money(pts * o.pv, 2)})`; }
+  $("#r-info").textContent = `${intr ? fBneT(b.t) + " Brisbane" : fDay(b.t)} · close ${nf(b.c)} · candle ${RP.i - RP.start} of this replay${live}`;
+  const tr = RP.trades, w = tr.filter(t => t.usd > 0).length, net = tr.reduce((s, t) => s + t.usd, 0);
+  kv($("#r-kv"), [["Trades", String(tr.length)], ["Win rate", tr.length ? (w / tr.length * 100).toFixed(0) + "%" : "–"], ["Net", money(net, 2), net >= 0 ? "pos" : "neg"], ["Points", nf(tr.reduce((s, t) => s + t.pts, 0))]]);
+  $("#r-trades").innerHTML = tr.length ? `<thead><tr><th>Side</th><th>Entry</th><th>Exit</th><th>Exit by</th><th>Points</th><th>P&L</th></tr></thead><tbody>${tr.slice().reverse().map(t => `<tr><td class="${t.dir > 0 ? "pos" : "neg"}">${t.dir > 0 ? "Long" : "Short"}</td><td>${nf(t.px)}</td><td>${nf(t.xpx)}</td><td>${t.why}</td><td class="${t.pts >= 0 ? "pos" : "neg"}">${nf(t.pts)}</td><td class="${t.usd >= 0 ? "pos" : "neg"}">${money(t.usd, 2)}</td></tr>`).join("")}</tbody>` : "";
+}
+$("#r-asia").onchange = rpDraw; inits.replay = () => rpLoad("nq5"); watch("#r-cv", () => current === "replay" && rpDraw());
+
+/* ================= CALENDAR ================= */
+let CAL = null;
+async function renderCal() {
+  try { CAL = CAL || await getJSON("calendar.json"); } catch (e) { $("#c-list").textContent = e.message; return; }
+  const now = Date.now() / 1000, ev = CAL.events.filter(e => e.t > now - 3600), hi = ev.filter(e => e.impact === "high" && e.t > now);
+  const nxt = hi[0], dur = s => { const m = Math.round(s / 60), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60); return d ? `${d}d ${h}h` : `${h}h ${m % 60}m`; };
+  kv($("#c-kv"), [["Next high-impact", nxt ? nxt.name : "None listed", nxt ? "neg" : ""], ["When (Brisbane)", nxt ? fBneT(nxt.t) : "–"], ["Starts in", nxt ? dur(nxt.t - now) : "–"], ["No-trade window", nxt ? fBneT(nxt.t - 1800).split(", ").pop() + "–" + fBneT(nxt.t + 1800).split(", ").pop() : "–"]]);
+  const dayF = new Intl.DateTimeFormat("en-AU", {timeZone:BNE, weekday:"long", day:"numeric", month:"long"}), tF = new Intl.DateTimeFormat("en-AU", {timeZone:BNE, hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
+  const days = {}; ev.forEach(e => { const k = dayF.format(new Date(e.t * 1000)); (days[k] = days[k] || []).push(e); });
+  $("#c-list").innerHTML = Object.keys(days).length ? Object.entries(days).map(([d, es]) => `<div class="day"><h3>${esc(d)}</h3>${es.map(e => `<div class="ev"><span class="t">${tF.format(new Date(e.t * 1000))}</span><span>${esc(e.name)}${e.impact === "high" ? `<div class="w">No trades ${tF.format(new Date((e.t - 1800) * 1000))}–${tF.format(new Date((e.t + 1800) * 1000))}</div>` : ""}</span><span class="chip ${e.impact}">${e.impact === "high" ? "High" : "Medium"}</span></div>`).join("")}</div>`).join("") : `<p class="note">No upcoming releases in the saved calendar. It needs refreshing.</p>`;
+  $("#c-src").textContent = `Source: ${CAL.source}, fetched ${CAL.fetched}, covering ${CAL.covers}. Times converted from US Central to Brisbane.`;
+}
+shows.calendar = renderCal;
+
+/* ================= CENTRAL BANKS ================= */
+let MAC = null;
+const last = s => s.points[s.points.length - 1];
+function lastChange(s) { const p = s.points; const v = last(s)[1]; for (let i = p.length - 2; i >= 0; i--) if (Math.abs(p[i][1] - v) > 1e-9) return {t:p[i + 1][0], from:p[i][1]}; return null; }
+function yoy(s) { const p = s.points, l = last(s); const prev = p.filter(x => x[0] <= l[0] - 360 * 86400).pop(); return prev ? l[1] / prev[1] - 1 : null; }
+async function initCB() {
+  try { MAC = MAC || await getJSON("macro.json"); } catch (e) { $("#cb-cards").textContent = e.message; return; }
+  const S = MAC.series, mdate = t => new Date(t * 1000).toLocaleDateString("en-AU", {month:"short", year:"numeric", timeZone:"UTC"});
+  const card = (id, title, note) => { const s = S[id], l = last(s), ch = lastChange(s);
+    return `<div class="card"><h3>${esc(title)}</h3><div class="kv"><div><span>Rate</span><b>${nf(l[1])}%</b></div><div><span>Last change</span><b class="${ch && l[1] > ch.from ? "neg" : "pos"}">${ch ? (l[1] > ch.from ? "+" : "") + nf(l[1] - ch.from) + " pts" : "–"}</b></div><div><span>Changed on</span><b>${ch ? fDay(ch.t) : "–"}</b></div></div><p class="note">${esc(note)} Latest value ${fDay(l[0])}.</p></div>`; };
+  $("#cb-cards").innerHTML = card("DFEDTARU", "Federal Reserve", "Upper end of the fed funds target range.") + card("ECBDFR", "European Central Bank", "Deposit facility rate.") + card("IR3TIB01AUM156N", "Australia (RBA proxy)", "3-month interbank rate from the OECD, which tracks the RBA cash rate closely but isn't the official rate. Monthly.");
+  const cpi = yoy(S.CPIAUCSL), core = yoy(S.CPILFESL), pay = S.PAYEMS.points, dp = pay[pay.length - 1][1] - pay[pay.length - 2][1], g = S.GDPC1.points, gq = (g[g.length - 1][1] / g[g.length - 2][1]) ** 4 - 1;
+  kv($("#cb-macro"), [["CPI inflation (y/y)", pct(cpi), "amb"], ["Core CPI (y/y)", pct(core), "amb"], ["Unemployment", nf(last(S.UNRATE)[1], 1) + "%"], ["Payrolls (last month)", (dp >= 0 ? "+" : "") + Math.round(dp) + "k", dp >= 0 ? "pos" : "neg"], ["Real GDP (annualised q/q)", pct(gq), gq >= 0 ? "pos" : "neg"],
+    ["2-year yield", nf(last(S.DGS2)[1]) + "%"], ["10-year yield", nf(last(S.DGS10)[1]) + "%"], ["10y − 2y", nf(last(S.T10Y2Y)[1]) + " pts", last(S.T10Y2Y)[1] < 0 ? "neg" : ""], ["VIX", nf(last(S.VIXCLS)[1], 1)], ["High-yield spread", nf(last(S.BAMLH0A0HYM2)[1]) + "%"]]);
+  $("#cb-ser").innerHTML = Object.entries(S).map(([k, s]) => `<option value="${esc(k)}">${esc(s.name)}</option>`).join(""); $("#cb-ser").value = "DFEDTARU";
+  $("#cb-ser").onchange = drawCB; drawCB();
+  $("#cb-src").textContent = `Source: ${MAC.source}, fetched ${MAC.fetched}. Latest CPI is for ${mdate(last(S.CPIAUCSL)[0])}.`;
+}
+function drawCB() { if (!MAC) return; const s = MAC.series[$("#cb-ser").value]; let pts = s.points.filter(p => p[0] >= Date.UTC(2015, 0, 1) / 1000);
+  if (pts.length > 1500) { const k = Math.ceil(pts.length / 1500); pts = pts.filter((_, i) => i % k === 0 || i === pts.length - 1); }
+  lineChart($("#cb-cv"), [{pts, col:"#ffb020", w:1.8}], {fx:t => new Date(t * 1000).getUTCFullYear(), fy:v => v > 1000 ? Math.round(v).toLocaleString("en-AU") : nf(v)}); }
+inits.cb = initCB; watch("#cb-cv", () => current === "cb" && drawCB());
+
+/* ================= EXPOSURE ================= */
+let OPT = null;
+const N01 = x => { const t = 1 / (1 + .2316419 * Math.abs(x)), d = .3989423 * Math.exp(-x * x / 2), p = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+const n01 = x => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+const gammaBS = (S, K, T, iv) => { if (T <= 0 || iv <= 0) return 0; const s = iv * Math.sqrt(T), d1 = (Math.log(S / K) + s * s / 2) / s; return n01(d1) / (S * s); };
+function optSet() { const e = $("#x-exp").value, now = Date.parse(OPT.fetched.replace(" UTC", "Z").replace(" ", "T")) / 1000 || Date.now() / 1000; return {rows:OPT.rows.filter(r => r[0] > now && (e === "all" || String(r[0]) === e)), now}; }
+function gexAt(S, rows, now) { return rows.reduce((s, r) => s + (r[2] === "C" ? 1 : -1) * gammaBS(S, r[1], (r[0] - now) / 31557600, r[4] / 100) * r[3] * S * S * .01, 0); }
+async function initX() {
+  try { OPT = OPT || await getJSON("btc_options.json"); } catch (e) { $("#x-kv").textContent = e.message; return; }
+  const exps = [...new Set(OPT.rows.map(r => r[0]))].sort((a, b) => a - b);
+  $("#x-exp").innerHTML = `<option value="all">All expiries</option>` + exps.map(t => `<option value="${t}">${fDay(t)}</option>`).join("");
+  $("#x-exp").onchange = drawX; drawX();
+  $("#x-src").textContent = `Source: ${OPT.source}, snapshot ${OPT.fetched}. BTC index ${money(OPT.index)} at that time.`;
+}
+function drawX() {
+  if (!OPT) return; const {rows, now} = optSet(), S = OPT.index;
+  const strikes = [...new Set(rows.map(r => r[1]))].filter(k => k > S * .6 && k < S * 1.4).sort((a, b) => a - b);
+  const by = strikes.map(k => { const rs = rows.filter(r => r[1] === k); return {k, g:gexAt(S, rs, now), c:rs.filter(r => r[2] === "C").reduce((s, r) => s + r[3], 0), p:rs.filter(r => r[2] === "P").reduce((s, r) => s + r[3], 0)}; });
+  const total = gexAt(S, rows, now);
+  let flip = null; const grid = []; for (let x = S * .75; x <= S * 1.25; x += S * .005) grid.push([x, gexAt(x, rows, now)]);
+  for (let i = 1; i < grid.length; i++) if (Math.sign(grid[i][1]) !== Math.sign(grid[i - 1][1])) { const nearer = flip == null || Math.abs(grid[i][0] - S) < Math.abs(flip - S); if (nearer) flip = grid[i][0]; }
+  const cOI = rows.filter(r => r[2] === "C").reduce((s, r) => s + r[3], 0), pOI = rows.filter(r => r[2] === "P").reduce((s, r) => s + r[3], 0);
+  let maxPain = null; if ($("#x-exp").value !== "all") { let best = Infinity; [...new Set(rows.map(r => r[1]))].forEach(P => { const pay = rows.reduce((s, r) => s + r[3] * (r[2] === "C" ? Math.max(0, P - r[1]) : Math.max(0, r[1] - P)), 0); if (pay < best) { best = pay; maxPain = P; } }); }
+  kv($("#x-kv"), [["Spot (index)", money(S)], ["Net gamma per 1% move", money(total) , total >= 0 ? "pos" : "neg"], ["Gamma flip (est.)", flip ? money(flip) : "none in ±25%"], ["Put / call OI", nf(pOI / (cOI || 1))], ["Open interest", Math.round(cOI + pOI).toLocaleString("en-AU") + " BTC"], ["Max pain", maxPain ? money(maxPain) : "pick an expiry"]]);
+  const barsH = (cv, items, fn) => { const {g, W, H} = ctx($(cv)); if (!g || !items.length) return; const L = 8, R = W - 8, B = H - 22, w = (R - L) / items.length, vmax = mx(items.map(fn).flat().map(Math.abs)) || 1, z = cv === "#x-gex" ? (B + 8) / 2 : B;
+    items.forEach((it, i) => { const vs = fn(it), x = L + i * w;
+      if (cv === "#x-gex") { const v = vs[0], h = v / vmax * (z - 8); g.fillStyle = v >= 0 ? "#22d39b" : "#ff5466"; g.fillRect(x + w * .1, v >= 0 ? z - h : z, Math.max(1, w * .8), Math.abs(h)); }
+      else { let y = B; vs.forEach((v, j) => { const h = v / vmax * (B - 10); g.fillStyle = j ? "#ff5466" : "#22d39b"; g.fillRect(x + w * .1, y - h, Math.max(1, w * .8), h); y -= h; }); } });
+    const sx = L + (strikes.findIndex(k => k >= S)) * w; g.strokeStyle = "#ffb020"; g.beginPath(); g.moveTo(sx, 0); g.lineTo(sx, B); g.stroke();
+    g.fillStyle = "#93a1b0"; g.fillText(money(items[0].k), L, H - 6); const s2 = money(items[items.length - 1].k); g.fillText(s2, R - g.measureText(s2).width, H - 6); };
+  barsH("#x-gex", by, it => [it.g]); barsH("#x-oi", by, it => [it.c, it.p]);
+}
+inits.exposure = initX; watch("#x-gex", () => current === "exposure" && drawX());
+
+/* ================= ORDER FLOW ================= */
+let TR = null;
+async function initO() {
+  try { TR = TR || (await getJSON("btc_trades.json")).rows; } catch (e) { $("#o-kv").textContent = e.message; return; }
+  $("#o-tf").onchange = drawO; drawO();
+  $("#o-src").textContent = `Source: Binance BTCUSDT aggregated trades, ${TR.length.toLocaleString("en-AU")} trades from ${fBneT(TR[0][0] / 1000)} to ${fBneT(TR[TR.length - 1][0] / 1000)} Brisbane.`;
+}
+function drawO() {
+  if (!TR) return; const tf = +$("#o-tf").value * 1000, bk = [];
+  TR.forEach(([t, p, q, m]) => { const k = Math.floor(t / tf); let b = bk[bk.length - 1]; if (!b || b.k !== k) { b = {k, t:k * tf / 1000, o:p, h:p, l:p, c:p, buy:0, sell:0}; bk.push(b); } b.h = Math.max(b.h, p); b.l = Math.min(b.l, p); b.c = p; if (m) b.sell += q; else b.buy += q; });
+  let cvd = 0; bk.forEach(b => { b.d = b.buy - b.sell; cvd += b.d; b.cvd = cvd; });
+  const buy = bk.reduce((s, b) => s + b.buy, 0), sell = bk.reduce((s, b) => s + b.sell, 0);
+  const lo = mn(TR.map(x => x[1])), hi = mx(TR.map(x => x[1])), step = Math.max(1, Math.round((hi - lo) / 60)), nb = Math.floor((hi - lo) / step) + 1, prof = Array.from({length:nb}, () => [0, 0]);
+  TR.forEach(([, p, q, m]) => { prof[Math.floor((p - lo) / step)][m ? 1 : 0] += q; });
+  const tot = prof.map(x => x[0] + x[1]), poc = tot.indexOf(mx(tot)); let va = [poc, poc], acc = tot[poc]; const all = tot.reduce((s, x) => s + x, 0);
+  while (acc < all * .7) { const up = va[1] + 1 < nb ? tot[va[1] + 1] : -1, dn = va[0] - 1 >= 0 ? tot[va[0] - 1] : -1; if (up < 0 && dn < 0) break; if (up >= dn) { va[1]++; acc += up; } else { va[0]--; acc += dn; } }
+  const px = i => lo + (i + .5) * step;
+  kv($("#o-kv"), [["Aggressive buys", buy.toFixed(1) + " BTC", "pos"], ["Aggressive sells", sell.toFixed(1) + " BTC", "neg"], ["Net delta", (buy - sell >= 0 ? "+" : "") + (buy - sell).toFixed(1) + " BTC", buy >= sell ? "pos" : "neg"], ["Point of control", money(px(poc))], ["Value area", money(px(va[0])) + "–" + money(px(va[1]))]]);
+  // price + delta + cvd
+  const cv = $("#o-cv"), {g, W, H} = ctx(cv); if (g) {
+    const L = 6, R = W - 64, P = H * .62, D0 = P + 14, D1 = H - 16, w = (R - L) / bk.length, Y = v => 8 + (hi - v) / (hi - lo) * (P - 16);
+    g.textBaseline = "middle"; for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4; g.strokeStyle = "#141c26"; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(R, Y(v)); g.stroke(); g.fillStyle = "#93a1b0"; g.fillText(nf(v, 0), R + 6, Y(v)); }
+    bk.forEach((b, i) => { const x = L + i * w, up = b.c >= b.o; g.strokeStyle = g.fillStyle = up ? "#22d39b" : "#ff5466"; g.beginPath(); g.moveTo(x + w / 2, Y(b.h)); g.lineTo(x + w / 2, Y(b.l)); g.stroke(); g.fillRect(x + w * .15, Math.min(Y(b.o), Y(b.c)), Math.max(1, w * .7), Math.max(1, Math.abs(Y(b.o) - Y(b.c)))); });
+    const dm = mx(bk.map(b => Math.abs(b.d))) || 1, mid = (D0 + D1) / 2; bk.forEach((b, i) => { const h = b.d / dm * (D1 - D0) / 2; g.fillStyle = b.d >= 0 ? "rgba(34,211,155,.8)" : "rgba(255,84,102,.8)"; g.fillRect(L + i * w + w * .15, b.d >= 0 ? mid - h : mid, Math.max(1, w * .7), Math.abs(h)); });
+    const c0 = mn(bk.map(b => b.cvd)), c1 = mx(bk.map(b => b.cvd)), CY = v => D1 - (v - c0) / ((c1 - c0) || 1) * (D1 - D0);
+    g.strokeStyle = "#ffb020"; g.lineWidth = 1.6; g.beginPath(); bk.forEach((b, i) => i ? g.lineTo(L + i * w + w / 2, CY(b.cvd)) : g.moveTo(L + w / 2, CY(b.cvd))); g.stroke(); g.lineWidth = 1;
+    g.fillStyle = "#93a1b0"; g.fillText("Δ / CVD", R + 6, mid); }
+  // profile
+  const vp = $("#o-vp"), q = ctx(vp); if (q.g) { const {g:G, W:VW, H:VH} = q, hgt = (VH - 16) / nb, vmax = mx(tot) || 1;
+    G.fillStyle = "rgba(255,176,32,.07)"; G.fillRect(0, 8 + (nb - 1 - va[1]) * hgt, VW, (va[1] - va[0] + 1) * hgt);
+    prof.forEach(([b, s], i) => { const y = 8 + (nb - 1 - i) * hgt, wb = b / vmax * (VW - 70), ws = s / vmax * (VW - 70); G.fillStyle = "rgba(34,211,155,.75)"; G.fillRect(4, y, wb, Math.max(1, hgt - 1)); G.fillStyle = "rgba(255,84,102,.75)"; G.fillRect(4 + wb, y, ws, Math.max(1, hgt - 1)); });
+    const yp = 8 + (nb - 1 - poc) * hgt + hgt / 2; G.strokeStyle = "#ffb020"; G.beginPath(); G.moveTo(0, yp); G.lineTo(VW, yp); G.stroke(); G.fillStyle = "#ffb020"; G.textBaseline = "middle"; G.fillText(nf(px(poc), 0), VW - 60, yp - 8); }
+  const big = TR.slice().sort((a, b) => b[2] - a[2]).slice(0, 10);
+  $("#o-big").innerHTML = `<thead><tr><th>Time (Brisbane)</th><th>Side</th><th>Price</th><th>Size</th><th>Value</th></tr></thead><tbody>${big.map(([t, p, qq, m]) => `<tr><td>${fBneT(t / 1000)}</td><td class="${m ? "neg" : "pos"}">${m ? "Sell" : "Buy"}</td><td>${nf(p)}</td><td>${qq.toFixed(3)} BTC</td><td>${money(p * qq)}</td></tr>`).join("")}</tbody>`;
+}
+inits.orderflow = initO; watch("#o-cv", () => current === "orderflow" && drawO());
+
+/* ================= LIQUIDITY ================= */
+async function drawL() {
+  let rows; try { rows = await bars("btc1h"); } catch (e) { $("#l-kv").textContent = e.message; return; }
+  const lo = mn(rows.map(b => b.l)), hi = mx(rows.map(b => b.h)), nb = 90, step = (hi - lo) / nb, prof = Array(nb).fill(0);
+  rows.forEach(b => { const a = Math.max(0, Math.floor((b.l - lo) / step)), z = Math.min(nb - 1, Math.floor((b.h - lo) / step)); for (let i = a; i <= z; i++) prof[i] += b.v / (z - a + 1); });
+  const sm = prof.map((_, i) => mean(prof.slice(Math.max(0, i - 2), i + 3))), px = i => lo + (i + .5) * step, avg = mean(sm);
+  const hvn = [], lvn = []; for (let i = 3; i < nb - 3; i++) { const win = sm.slice(i - 3, i + 4); if (sm[i] === mx(win) && sm[i] > avg * 1.15) hvn.push(i); if (sm[i] === mn(win) && sm[i] < avg * .85) lvn.push(i); }
+  const lastP = rows[rows.length - 1].c, near = (arr, dir) => arr.map(px).filter(p => dir > 0 ? p > lastP : p < lastP).sort((a, b) => dir > 0 ? a - b : b - a)[0];
+  kv($("#l-kv"), [["Last price", money(lastP)], ["Nearest HVN above", near(hvn, 1) ? money(near(hvn, 1)) : "–"], ["Nearest HVN below", near(hvn, -1) ? money(near(hvn, -1)) : "–"], ["Nearest LVN above", near(lvn, 1) ? money(near(lvn, 1)) : "–"], ["Nearest LVN below", near(lvn, -1) ? money(near(lvn, -1)) : "–"], ["Period", fDay(rows[0].t) + " → " + fDay(rows[rows.length - 1].t)]]);
+  const cv = $("#l-cv"), {g, W, H} = ctx(cv); if (g) {
+    const PW = Math.min(260, W * .3), R = W - PW - 64, Y = v => 8 + (hi - v) / (hi - lo) * (H - 28), show = rows.slice(-300), w = (R - 6) / show.length;
+    g.textBaseline = "middle"; for (let k = 0; k <= 5; k++) { const v = lo + (hi - lo) * k / 5; g.strokeStyle = "#141c26"; g.beginPath(); g.moveTo(6, Y(v)); g.lineTo(W, Y(v)); g.stroke(); g.fillStyle = "#93a1b0"; g.fillText(nf(v, 0), R + 6, Y(v)); }
+    show.forEach((b, i) => { const x = 6 + i * w, up = b.c >= b.o; g.strokeStyle = g.fillStyle = up ? "#22d39b" : "#ff5466"; g.beginPath(); g.moveTo(x + w / 2, Y(b.h)); g.lineTo(x + w / 2, Y(b.l)); g.stroke(); g.fillRect(x + w * .15, Math.min(Y(b.o), Y(b.c)), Math.max(1, w * .7), Math.max(1, Math.abs(Y(b.o) - Y(b.c)))); });
+    const x0 = W - PW, vm = mx(sm); sm.forEach((v, i) => { const y1 = Y(lo + (i + 1) * step), y0 = Y(lo + i * step); g.fillStyle = "rgba(106,168,255,.45)"; g.fillRect(x0, y1, v / vm * (PW - 6), Math.max(1, y0 - y1 - 1)); });
+    hvn.forEach(i => { g.strokeStyle = "rgba(34,211,155,.9)"; g.beginPath(); g.moveTo(6, Y(px(i))); g.lineTo(W, Y(px(i))); g.stroke(); });
+    g.setLineDash([4, 4]); lvn.forEach(i => { g.strokeStyle = "rgba(255,84,102,.9)"; g.beginPath(); g.moveTo(6, Y(px(i))); g.lineTo(W, Y(px(i))); g.stroke(); }); g.setLineDash([]);
+    g.strokeStyle = "#ffb020"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(6, Y(lastP)); g.lineTo(W, Y(lastP)); g.stroke(); g.lineWidth = 1;
+    g.fillStyle = "#93a1b0"; g.textBaseline = "alphabetic"; g.fillText("last 300 hours", 8, H - 4); g.fillText("volume at price, 1,000 hours", x0, H - 4); }
+  $("#l-nodes").innerHTML = `<thead><tr><th>Type</th><th>Price</th><th>Distance</th><th>Volume vs average</th></tr></thead><tbody>${[...hvn.map(i => ["High-volume node", i]), ...lvn.map(i => ["Low-volume node", i])].sort((a, b) => px(b[1]) - px(a[1])).map(([k, i]) => `<tr><td class="${k[0] === "H" ? "pos" : "neg"}">${k}</td><td>${money(px(i))}</td><td>${pct(px(i) / lastP - 1)}</td><td>${(sm[i] / avg).toFixed(2)}×</td></tr>`).join("")}</tbody>`;
+}
+shows.liquidity = drawL; watch("#l-cv", () => current === "liquidity" && drawL());
+
+/* ================= CROSS ASSET ================= */
+let CX = null;
+async function buildCX() {
+  if (CX) return CX;
+  const [ndx, gc, btc, mac] = await Promise.all([bars("ndx"), bars("gc"), bars("btc"), getJSON("macro.json")]);
+  const day = t => new Date(t * 1000).toISOString().slice(0, 10), map = (rows, f = b => b.c) => new Map(rows.map(b => [day(b.t), f(b)]));
+  const ser = (id) => new Map(mac.series[id].points.map(p => [day(p[0]), p[1]]));
+  const A = [{k:"NDX", name:"Nasdaq-100", m:map(ndx), price:true}, {k:"Gold", name:"Gold", m:map(gc), price:true}, {k:"BTC", name:"Bitcoin", m:map(btc), price:true}, {k:"10y", name:"10-year yield", m:ser("DGS10")}, {k:"VIX", name:"VIX", m:ser("VIXCLS")}, {k:"USD", name:"Dollar", m:ser("DTWEXBGS"), price:true}];
+  const dates = [...A[0].m.keys()].filter(d => A.every(a => a.m.has(d))).sort();
+  const ch = a => dates.slice(1).map((d, i) => a.price ? Math.log(a.m.get(d) / a.m.get(dates[i])) : a.m.get(d) - a.m.get(dates[i]));
+  A.forEach(a => a.r = ch(a));
+  return CX = {A, dates};
+}
+const corr = (x, y) => { const mx_ = mean(x), my = mean(y); let a = 0, b = 0, c = 0; for (let i = 0; i < x.length; i++) { a += (x[i] - mx_) * (y[i] - my); b += (x[i] - mx_) ** 2; c += (y[i] - my) ** 2; } return a / Math.sqrt(b * c || 1); };
+async function drawCX() {
+  try { await buildCX(); } catch (e) { $("#cx-mat").textContent = e.message; return; }
+  const {A, dates} = CX, n = +$("#cx-win").value, sl = a => a.r.slice(-n);
+  const col = v => v >= 0 ? `rgba(34,211,155,${Math.abs(v) * .8})` : `rgba(255,84,102,${Math.abs(v) * .8})`;
+  $("#cx-mat").innerHTML = `<thead><tr><th></th>${A.map(a => `<th style="text-align:center">${a.k}</th>`).join("")}</tr></thead><tbody>${A.map(a => `<tr><td>${a.name}</td>${A.map(b => { const v = a === b ? 1 : corr(sl(a), sl(b)); return `<td style="background:${col(v)}">${v.toFixed(2)}</td>`; }).join("")}</tr>`).join("")}</tbody>`;
+  $("#cx-note").textContent = `${n} trading days ending ${dates[dates.length - 1]} (the last date all six series share). Yields and VIX use daily changes; the rest use log returns.`;
+  if (!$("#cx-a").options.length) { const opts = A.map((a, i) => `<option value="${i}">${a.name}</option>`).join(""); $("#cx-a").innerHTML = opts; $("#cx-b").innerHTML = opts; $("#cx-a").value = 0; $("#cx-b").value = 3; $("#cx-a").onchange = $("#cx-b").onchange = drawCX; }
+  const a = A[+$("#cx-a").value], b = A[+$("#cx-b").value], roll = []; for (let i = 60; i <= a.r.length; i++) roll.push([Date.parse(dates[i]) / 1000, corr(a.r.slice(i - 60, i), b.r.slice(i - 60, i))]);
+  lineChart($("#cx-roll"), [{pts:roll.slice(-750), col:"#ffb020"}], {ylines:[0], y0:-1, y1:1, fx:t => new Date(t * 1000).getUTCFullYear()});
+  const cols = ["#6aa8ff", "#ffb020", "#f08fb0", "#22d39b"], pr = A.filter(x => x.price), d0 = dates.length - 1 - n;
+  lineChart($("#cx-perf"), pr.map((x, j) => ({pts:dates.slice(d0).map(d => [Date.parse(d) / 1000, x.m.get(d) / x.m.get(dates[d0]) * 100]), col:cols[j]})), {fx:t => fDay(t), fy:v => nf(v, 0)});
+  $("#cx-leg").innerHTML = pr.map((x, j) => `<span style="color:${cols[j]}">━</span> ${x.name}`).join(" &nbsp; ");
+}
+shows.cross = drawCX; $("#cx-win").onchange = drawCX; watch("#cx-perf", () => current === "cross" && CX && drawCX());
+
+/* ================= QUANT LAB ================= */
+async function drawQ() {
+  const k = $("#q-ds").value; let rows; try { rows = await bars(k); } catch (e) { $("#q-kv").textContent = e.message; return; }
+  const intr = DS[k].intraday, r = []; const gapMax = k === "nq5" ? 600 : Infinity;
+  for (let i = 1; i < rows.length; i++) if (rows[i].t - rows[i - 1].t <= gapMax) r.push(Math.log(rows[i].c / rows[i - 1].c));
+  const n = r.length, m = mean(r), s = sd(r), sk = r.reduce((a, x) => a + ((x - m) / s) ** 3, 0) / n, ku = r.reduce((a, x) => a + ((x - m) / s) ** 4, 0) / n - 3;
+  const acf = L => { let a = 0; for (let i = L; i < n; i++) a += (r[i] - m) * (r[i - L] - m); return a / (n * s * s); };
+  const vr = (q) => { const rq = []; for (let i = q; i < n; i += q) rq.push(r.slice(i - q, i).reduce((a, x) => a + x, 0)); return sd(rq) ** 2 / (q * s * s); };
+  const hurst = () => { const ns = [16, 32, 64, 128, 256].filter(x => x * 4 <= n), pts = ns.map(w => { const rs = []; for (let i = 0; i + w <= n; i += w) { const seg = r.slice(i, i + w), mm = mean(seg); let c = 0, lo = 0, hi = 0; seg.forEach(x => { c += x - mm; lo = Math.min(lo, c); hi = Math.max(hi, c); }); const ss = sd(seg); if (ss) rs.push((hi - lo) / ss); } return [Math.log(w), Math.log(mean(rs))]; });
+    const xm = mean(pts.map(p => p[0])), ym = mean(pts.map(p => p[1])); return pts.reduce((a, p) => a + (p[0] - xm) * (p[1] - ym), 0) / pts.reduce((a, p) => a + (p[0] - xm) ** 2, 0); };
+  const H = hurst(), tstat = m / (s / Math.sqrt(n)), tail = r.filter(x => Math.abs(x - m) > 3 * s).length / n;
+  kv($("#q-kv"), [["Returns", n.toLocaleString("en-AU")], ["Mean per bar", (m * 1e4).toFixed(2) + " bps"], ["t-stat of mean", nf(tstat), Math.abs(tstat) > 2 ? "amb" : ""], ["Volatility per bar", (s * 100).toFixed(3) + "%"], ["Skew", nf(sk)], ["Excess kurtosis", nf(ku), ku > 1 ? "amb" : ""], ["Moves beyond 3σ", (tail * 100).toFixed(2) + "% (bell curve: 0.27%)"], ["Hurst (R/S)", nf(H), H > .55 ? "pos" : H < .45 ? "neg" : ""], ["Variance ratio (10)", nf(vr(10))]]);
+  // histogram
+  { const {g, W, H:HH} = ctx($("#q-hist")); if (g) { const lo = m - 5 * s, hi = m + 5 * s, B = 60, bw = (hi - lo) / B, bins = Array(B).fill(0); r.forEach(x => { if (x >= lo && x < hi) bins[Math.floor((x - lo) / bw)]++; });
+    const norm = i => n * bw * n01((lo + (i + .5) * bw - m) / s) / s, top = Math.max(mx(bins), norm(B / 2)), w = (W - 16) / B, Y = v => HH - 20 - v / top * (HH - 30);
+    bins.forEach((b, i) => { g.fillStyle = Math.abs(lo + (i + .5) * bw - m) > 2 * s ? "#ff5466" : "#3a4a5a"; g.fillRect(8 + i * w, Y(b), Math.max(1, w - 1), HH - 20 - Y(b)); });
+    g.strokeStyle = "#ffb020"; g.lineWidth = 1.6; g.beginPath(); for (let i = 0; i < B; i++) { const x = 8 + i * w + w / 2; i ? g.lineTo(x, Y(norm(i))) : g.moveTo(x, Y(norm(i))); } g.stroke(); g.lineWidth = 1;
+    g.fillStyle = "#93a1b0"; g.fillText("−5σ", 8, HH - 5); g.fillText("+5σ", W - 30, HH - 5); } }
+  $("#q-histnote").textContent = ku > 1 ? `Excess kurtosis of ${nf(ku, 1)} means fat tails: big moves happen far more often than the bell curve (amber) predicts. Size your stops and risk for that.` : "The distribution is close to a bell curve on this sample.";
+  // acf
+  { const {g, W, H:HH} = ctx($("#q-acf")); if (g) { const L = 20, vals = Array.from({length:L}, (_, i) => acf(i + 1)), band = 2 / Math.sqrt(n), top = Math.max(band * 1.6, mx(vals.map(Math.abs))), z = HH / 2, w = (W - 50) / L, Y = v => z - v / top * (HH / 2 - 14);
+    g.setLineDash([4, 4]); g.strokeStyle = "#5b6b7a"; [band, -band].forEach(b => { g.beginPath(); g.moveTo(8, Y(b)); g.lineTo(W - 40, Y(b)); g.stroke(); }); g.setLineDash([]);
+    g.strokeStyle = "#1f2a36"; g.beginPath(); g.moveTo(8, z); g.lineTo(W - 40, z); g.stroke();
+    vals.forEach((v, i) => { g.fillStyle = Math.abs(v) > band ? "#ffb020" : "#3a4a5a"; const y = Y(v); g.fillRect(10 + i * w, Math.min(y, z), Math.max(2, w * .7), Math.abs(y - z)); });
+    g.fillStyle = "#93a1b0"; g.textBaseline = "middle"; g.fillText(nf(top), W - 36, Y(top)); g.fillText("lag 1", 10, HH - 6); g.fillText("20", 10 + 19 * w, HH - 6); } }
+  // seasonality
+  const hF = new Intl.DateTimeFormat("en-AU", {timeZone:BNE, hour:"2-digit", hourCycle:"h23"}), dF = new Intl.DateTimeFormat("en-AU", {timeZone:"UTC", weekday:"short"});
+  const groups = {}; for (let i = 1; i < rows.length; i++) { if (rows[i].t - rows[i - 1].t > gapMax) continue; const key = intr ? hF.format(new Date(rows[i].t * 1000)) : dF.format(new Date(rows[i].t * 1000)); (groups[key] = groups[key] || []).push(Math.log(rows[i].c / rows[i - 1].c)); }
+  const order = intr ? Object.keys(groups).sort() : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].filter(d => groups[d]);
+  $("#q-seasT").textContent = intr ? "By hour of day (Brisbane)" : "By day of week";
+  let sig = 0; const rowsH = order.map(key => { const a = groups[key], mm = mean(a), ss = sd(a), t = mm / (ss / Math.sqrt(a.length)); if (Math.abs(t) > 2) sig++; return `<tr><td>${esc(intr ? key + ":00" : key)}</td><td>${a.length}</td><td class="${mm >= 0 ? "pos" : "neg"}">${(mm * 1e4).toFixed(2)}</td><td>${((a.filter(x => x > 0).length / a.length) * 100).toFixed(0)}%</td><td>${(ss * 1e4).toFixed(1)}</td><td class="${Math.abs(t) > 2 ? "amb" : ""}">${nf(t)}</td></tr>`; });
+  $("#q-seas").innerHTML = `<thead><tr><th>${intr ? "Hour" : "Day"}</th><th>Bars</th><th>Mean (bps)</th><th>Up</th><th>Vol (bps)</th><th>t-stat</th></tr></thead><tbody>${rowsH.join("")}</tbody>`;
+  $("#q-seasnote").textContent = `${sig} of ${order.length} rows have |t| > 2. By pure chance you'd expect about ${(order.length * .05).toFixed(1)}, so don't trust a single highlighted row without testing it on new data.`;
+}
+shows.quant = drawQ; $("#q-ds").onchange = drawQ; watch("#q-hist", () => current === "quant" && drawQ());
+
+/* ================= AI ASSISTANT ================= */
+const HIST = [];
+const SUGG = ["What are my journal stats and my biggest weakness?", "Is there high-impact news this week? When can't I trade?", "What does the Bitcoin options gamma say right now?", "Explain the NQ hour-of-day table like I'm new to stats", "How correlated are Nasdaq and Bitcoin lately?", "Where are the nearest liquidity nodes for Bitcoin?"];
+$("#a-sugg").innerHTML = SUGG.map((s, i) => `<button data-s="${i}">${esc(s)}</button>`).join(""); $$("#a-sugg button").forEach(b => b.onclick = () => ask(SUGG[+b.dataset.s]));
+async function dsSummary(k) { const rows = await bars(k), l = rows[rows.length - 1], f = rows[Math.max(0, rows.length - (DS[k].intraday ? 288 : 20))];
+  const r = []; for (let i = Math.max(1, rows.length - 250); i < rows.length; i++) r.push(Math.log(rows[i].c / rows[i - 1].c));
+  return {dataset:DS[k].name, lastBar:DS[k].intraday ? fBneT(l.t) + " Brisbane" : fDay(l.t), last:{open:l.o, high:l.h, low:l.l, close:l.c}, changeOverRecentWindow:+(l.c / f.c - 1).toFixed(4), recentHigh:mx(rows.slice(-250).map(b => b.h)), recentLow:mn(rows.slice(-250).map(b => b.l)), volPerBarPct:+(sd(r) * 100).toFixed(3), firstBar:DS[k].intraday ? fBneT(rows[0].t) : fDay(rows[0].t)}; }
+const TOOLS = [
+  {name:"journal_stats", description:"The student's own trading journal: number of trades, net P&L, win rate, expectancy in R, profit factor, max drawdown, results by session/setup, rule-break counts, and the last 10 trades.", execute:() => { const p = perfStats(); return {trades:p.n, netPnL:+p.net.toFixed(2), winRate:+p.win.toFixed(3), expectancyR:+p.avgR.toFixed(3), profitFactor:isFinite(p.pf) ? +p.pf.toFixed(2) : "infinite", maxDrawdown:+p.maxDD.toFixed(2), bySession:p.bySess, bySetup:p.bySetup, byRules:p.byRules, ruleBreaks:p.ruleBreaks, last10:sorted().slice(-10).map(t => ({date:t.date, inst:t.inst, side:t.side, r:+calc(t).r.toFixed(2), pnl:+calc(t).pnl.toFixed(2), mood:t.mood, setup:t.setup, aiGrade:t.review ? t.review.grade : null}))}; }},
+  {name:"market_data", description:"Latest values and recent range for a dataset in the terminal. Datasets: nq5 (NQ futures 5-minute, Sep–Nov 2026), ndx (Nasdaq-100 daily), gc (gold futures daily), btc (Bitcoin daily), btc1h (Bitcoin hourly), aapl (Apple daily 2015–17). Data is a saved snapshot, not live.", inputSchema:{type:"object", properties:{dataset:{type:"string", enum:Object.keys(DS)}}, required:["dataset"]}, execute:i => dsSummary(DS[i.dataset] ? i.dataset : "nq5")},
+  {name:"macro_latest", description:"Latest central bank rates and US economic data from FRED (fed funds target, ECB rate, CPI, core CPI, unemployment, payrolls, GDP, 2y and 10y yields, VIX, high-yield spread, dollar index) with the date of each value.", execute:async () => { const M = await getJSON("macro.json"); return Object.fromEntries(Object.entries(M.series).map(([k, s]) => [s.name, {value:last(s)[1], date:fDay(last(s)[0]), yoyPct:["CPIAUCSL", "CPILFESL"].includes(k) ? +(yoy(s) * 100).toFixed(2) : undefined}])); }},
+  {name:"upcoming_events", description:"Scheduled US economic releases from now on, in Brisbane time, with impact level and the student's 30-minute no-trade window for high-impact ones.", execute:async () => { const C = await getJSON("calendar.json"), now = Date.now() / 1000; return {covers:C.covers, events:C.events.filter(e => e.t > now).slice(0, 25).map(e => ({name:e.name, impact:e.impact, brisbane:fBneT(e.t), noTradeFrom:e.impact === "high" ? fBneT(e.t - 1800) : null, noTradeUntil:e.impact === "high" ? fBneT(e.t + 1800) : null}))}; }},
+  {name:"options_positioning", description:"Bitcoin options snapshot from Deribit: spot, net estimated dealer gamma, gamma flip estimate, put/call open-interest ratio, and the 5 strikes with the most open interest.", execute:async () => { const O = await getJSON("btc_options.json"), now = Date.parse(O.fetched.replace(" UTC", "Z").replace(" ", "T")) / 1000, rows = O.rows.filter(r => r[0] > now), S = O.index; const grid = []; for (let x = S * .75; x <= S * 1.25; x += S * .01) grid.push([x, gexAt(x, rows, now)]); let flip = null; for (let i = 1; i < grid.length; i++) if (Math.sign(grid[i][1]) !== Math.sign(grid[i - 1][1]) && (flip == null || Math.abs(grid[i][0] - S) < Math.abs(flip - S))) flip = grid[i][0];
+    const byK = {}; rows.forEach(r => byK[r[1]] = (byK[r[1]] || 0) + r[3]); return {snapshot:O.fetched, spot:S, netGammaUsdPer1pct:Math.round(gexAt(S, rows, now)), gammaFlipEstimate:flip && Math.round(flip), putCallOI:+(rows.filter(r => r[2] === "P").reduce((s, r) => s + r[3], 0) / rows.filter(r => r[2] === "C").reduce((s, r) => s + r[3], 0)).toFixed(2), topStrikes:Object.entries(byK).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => ({strike:+k, oiBTC:Math.round(v)})), caveat:"Assumes customers sell calls and buy puts, so dealers are long calls and short puts; real positioning is not public."}; }},
+  {name:"correlations", description:"Correlation of daily changes between Nasdaq-100, gold, Bitcoin, 10-year yield, VIX and the dollar over the last N days (60, 120 or 250).", inputSchema:{type:"object", properties:{days:{type:"number"}}, required:["days"]}, execute:async i => { await buildCX(); const n = [60, 120, 250].includes(i.days) ? i.days : 120, out = {}; CX.A.forEach(a => CX.A.forEach(b => { if (a.k < b.k) out[a.name + " vs " + b.name] = +corr(a.r.slice(-n), b.r.slice(-n)).toFixed(2); })); return {windowDays:n, endingOn:CX.dates[CX.dates.length - 1], correlations:out}; }},
+  {name:"nq_hour_of_day", description:"NQ futures 5-minute data grouped by Brisbane hour: mean return in basis points, % of up bars, and t-statistic per hour.", execute:async () => { const rows = await bars("nq5"), hF = new Intl.DateTimeFormat("en-AU", {timeZone:BNE, hour:"2-digit", hourCycle:"h23"}), G = {}; for (let i = 1; i < rows.length; i++) { if (rows[i].t - rows[i - 1].t > 600) continue; const k = hF.format(new Date(rows[i].t * 1000)); (G[k] = G[k] || []).push(Math.log(rows[i].c / rows[i - 1].c)); }
+    return Object.keys(G).sort().map(k => { const a = G[k], m = mean(a), s = sd(a); return {hour:k + ":00", bars:a.length, meanBps:+(m * 1e4).toFixed(2), upPct:+(a.filter(x => x > 0).length / a.length * 100).toFixed(1), t:+(m / (s / Math.sqrt(a.length))).toFixed(2)}; }); }},
+  {name:"liquidity_nodes", description:"Bitcoin high- and low-volume price nodes from the last 1,000 hourly candles, with the last price.", execute:async () => { const rows = await bars("btc1h"), lo = mn(rows.map(b => b.l)), hi = mx(rows.map(b => b.h)), nb = 90, st = (hi - lo) / nb, pr = Array(nb).fill(0); rows.forEach(b => { const a = Math.max(0, Math.floor((b.l - lo) / st)), z = Math.min(nb - 1, Math.floor((b.h - lo) / st)); for (let i = a; i <= z; i++) pr[i] += b.v / (z - a + 1); }); const sm = pr.map((_, i) => mean(pr.slice(Math.max(0, i - 2), i + 3))), avg = mean(sm), out = []; for (let i = 3; i < nb - 3; i++) { const w = sm.slice(i - 3, i + 4); if (sm[i] === mx(w) && sm[i] > avg * 1.15) out.push({type:"HVN", price:Math.round(lo + (i + .5) * st)}); if (sm[i] === mn(w) && sm[i] < avg * .85) out.push({type:"LVN", price:Math.round(lo + (i + .5) * st)}); } return {lastPrice:rows[rows.length - 1].c, nodes:out}; }}
+];
+const SYS = `You are the AI assistant inside Meridian Terminal, a research terminal built by a high-school student in Brisbane who is learning to trade futures (mainly MNQ and gold) and wants a career in quant trading.\n${RULES_TXT}\nToday's date in Brisbane: ${new Date().toLocaleDateString("en-AU", {timeZone:BNE, weekday:"long", day:"numeric", month:"long", year:"numeric"})}.\nGuidelines: Use the tools to get numbers; never invent prices, dates, news or statistics. If the data doesn't cover something (it's a saved snapshot, not live), say so plainly. Mention the date of any data you quote. Explain like a sharp mentor: short paragraphs, plain words, a concrete takeaway. This is education, not financial advice: never tell the student to take a specific trade, but do point out rule breaks and risks. Plain text only, no markdown tables.`;
+function bubble(cls, text) { const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text; $("#a-chat").appendChild(d); $("#a-chat").scrollTop = 1e9; return d; }
+let asking = null;
+async function ask(q) {
+  q = (q || "").trim(); if (!q || asking) return; $("#a-in").value = "";
+  bubble("u", q); const out = bubble("a wait", "Thinking…");
+  const sample = await cap("sample");
+  if (!sample) { out.classList.remove("wait"); out.textContent = "The assistant works when this page is opened as a Claude artifact (it uses your Claude account). On this website copy, ask the same question in claude.ai instead."; return; }
+  HIST.push({role:"user", content:q}); const msgs = HIST.slice(-12).map((m, i, a) => i === 0 && m.role === "user" ? {role:"user", content:SYS + "\n\nStudent: " + m.content} : m);
+  if (msgs[0].role !== "user") msgs.shift();
+  asking = new AbortController(); $("#a-send").disabled = true; $("#a-status").textContent = "";
+  try {
+    const res = await sample(msgs, {tools:TOOLS, cache:false, modelTier:"default", signal:asking.signal, onText:({text}) => { out.classList.remove("wait"); out.textContent = text; $("#a-chat").scrollTop = 1e9; }});
+    out.classList.remove("wait"); out.textContent = res.text + (res.truncated ? "\n\n(Answer cut short.)" : ""); HIST.push({role:"assistant", content:res.text});
+  } catch (e) {
+    out.classList.remove("wait"); HIST.pop();
+    out.textContent = e && e.code === "not_granted" ? "The assistant wasn't allowed to use Claude. You can turn it on from the artifact's Permissions menu." : e && e.code === "rate_limited" ? "Too many requests right now. Wait a minute and ask again." : "Something went wrong: " + ((e && e.message) || "unknown error");
+  } finally { asking = null; $("#a-send").disabled = false; }
+}
+$("#a-send").onclick = () => ask($("#a-in").value); $("#a-in").addEventListener("keydown", e => { if (e.key === "Enter") ask($("#a-in").value); });
+$("#a-clear").onclick = () => { if (asking) asking.abort(); HIST.length = 0; $("#a-chat").innerHTML = ""; bubble("a", "Hi. Ask me about your journal, the markets in this terminal, or any trading or stats concept."); };
+bubble("a", "Hi. Ask me about your journal, the markets in this terminal, or any trading or stats concept.");
+
+route();
+}
+</script>
+</body>
+</html>

@@ -72,7 +72,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 
 <header class="band" style="padding-bottom:0">
   <nav class="wrap"><a class="logo" href="#top">Meridian<i>.</i></a>
-    <div class="links"><a href="#apps">Apps</a><a href="desk.html">Desk</a><a href="#projects">Research</a><a href="#about">About</a><a href="#contact">Contact</a></div></nav>
+    <div class="links"><a href="#apps">Apps</a><a href="terminal.html">Terminal</a><a href="desk.html">Desk</a><a href="#projects">Research</a><a href="#about">About</a><a href="#contact">Contact</a></div></nav>
 </header>
 
 <section class="band" id="top">
@@ -81,7 +81,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <div class="ticker">NQ <b>26,474.25 ▲0.4%</b> · GC <em>4,112.6 ▼0.2%</em> · VXN 30.5</div>
       <h1>A trading research desk, built from scratch.</h1>
       <p>Meridian is my project to put everything a futures trader needs on one screen, and to test every market idea with data before risking money on it.</p>
-      <div class="btns"><a class="btn primary" href="lab.html">Open the 3D Lab</a><a class="btn" href="https://claude.ai/artifact/PFFqf39M545HSYz8W8jMs4">Open the Terminal</a></div>
+      <div class="btns"><a class="btn primary" href="lab.html">Open the 3D Lab</a><a class="btn" href="terminal.html">Open the Terminal</a></div>
     </div>
     <div class="fig"><canvas id="term" aria-label="3D trading terminal showing animated candlesticks"></canvas></div>
   </div>
@@ -90,13 +90,19 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <section class="band" id="apps">
   <div class="wrap">
     <h2>The apps</h2>
-    <p class="lede">Three working tools so far. All of them run in the browser for $0.</p>
+    <p class="lede">Four working tools so far. All of them run in the browser for $0.</p>
     <div class="apps">
+      <a class="app" href="terminal.html">
+        <svg viewBox="0 0 44 44" fill="none" stroke="#ffb020" stroke-width="2.4"><rect x="5" y="7" width="34" height="30" rx="3"/><path d="M5 15h34M15 15v22"/><path d="M20 30l5-6 4 3 6-8"/></svg>
+        <h3>Meridian Terminal</h3>
+        <p>An AI trade journal and coach, performance stats, historical replay on NQ, an economic calendar, central banks, options gamma, order flow, liquidity, cross-asset correlations, a quant lab and an AI assistant.</p>
+        <span class="go">Open the Terminal →</span>
+      </a>
       <a class="app" href="https://claude.ai/artifact/PFFqf39M545HSYz8W8jMs4">
         <svg viewBox="0 0 44 44" fill="none" stroke="#ffb020" stroke-width="2.4"><rect x="5" y="8" width="34" height="24" rx="2"/><path d="M10 26l7-7 5 4 9-9"/><path d="M16 38h12"/></svg>
-        <h3>Research Terminal</h3>
+        <h3>Research Terminal (v1)</h3>
         <p>Charts with 30+ indicators, a real Bitcoin options chain and Greeks, a volatility lab, a world macro map and an AI trade-journal layout.</p>
-        <span class="go">Open the Terminal →</span>
+        <span class="go">Open the first version →</span>
       </a>
       <a class="app" href="lab.html">
         <svg viewBox="0 0 44 44" fill="none" stroke="#ffb020" stroke-width="2.4"><path d="M22 5l15 8.5v17L22 39 7 30.5v-17z"/><path d="M7 13.5L22 22l15-8.5M22 22v17"/></svg>

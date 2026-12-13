@@ -94,7 +94,7 @@ footer{padding:28px 0;color:var(--soft);font-size:13px}
 <div class="bar">
   <a class="home" href="index.html">← Meridian</a>
   <h1>Desk<i>.</i></h1>
-  <nav><a href="#sessions">Sessions</a><a href="#close">Close note</a><a href="#tools">Tools</a><a href="#sim">Replay game</a><a href="lab.html">3D Lab</a></nav>
+  <nav><a href="#sessions">Sessions</a><a href="#close">Close note</a><a href="#tools">Tools</a><a href="#sim">Replay game</a><a href="lab.html">3D Lab</a><a href="terminal.html">Terminal</a></nav>
   <div class="clocks"><span>Brisbane <b class="num" id="ck-bne">--:--</b></span><span>London <b class="num" id="ck-lon">--:--</b></span><span>New York <b class="num" id="ck-ny">--:--</b></span></div>
 </div>
 
@@ -117,7 +117,7 @@ footer{padding:28px 0;color:var(--soft);font-size:13px}
     <h2>What moved: the close note</h2>
     <p class="lede">Written automatically from the price data for any day you pick: how big the move was compared with normal, where it closed, volume, buying pressure, streaks and trend.</p>
     <div class="ctrl">
-      <select id="nds" aria-label="Market"><option value="btc">Bitcoin (BTC)</option><option value="aapl">Apple (AAPL)</option></select>
+      <select id="nds" aria-label="Market"><option value="ndx">Nasdaq-100 (what NQ tracks)</option><option value="btc">Bitcoin (BTC)</option><option value="gc">Gold futures</option><option value="aapl">Apple (AAPL)</option></select>
       <input type="range" id="nday" min="1" max="1" value="1" aria-label="Pick a day">
       <button id="nlast">Latest</button>
     </div>
@@ -208,12 +208,12 @@ footer{padding:28px 0;color:var(--soft);font-size:13px}
 <section class="band" id="sim">
   <div class="wrap">
     <h2>Trade the history</h2>
-    <p class="lede">A random stretch of real price history with the date and the asset hidden. For each candle, choose long, flat or short, then see what happened. After 40 candles the date and asset are revealed and you're scored against simply holding.</p>
+    <p class="lede">A random stretch of real price history (NQ 5-minute, Nasdaq-100, gold, Bitcoin or Apple) with the date and the asset hidden. For each candle, choose long, flat or short, then see what happened. After 40 candles the date and asset are revealed and you're scored against simply holding.</p>
     <div class="simgrid">
       <div class="cv" id="simcv"><canvas id="sim-cv"></canvas></div>
       <div class="card">
         <div class="form" style="grid-template-columns:1fr auto;align-items:end">
-          <label>Data<select id="sim-ds"><option value="any">Random: Apple or Bitcoin</option><option value="aapl">Apple</option><option value="btc">Bitcoin</option></select></label>
+          <label>Data<select id="sim-ds"><option value="any">Random market</option><option value="nq5">NQ futures · 5-minute</option><option value="ndx">Nasdaq-100 · daily</option><option value="gc">Gold · daily</option><option value="btc">Bitcoin · daily</option><option value="aapl">Apple · daily</option></select></label>
           <button class="primary" id="sim-go">New game</button>
         </div>
         <div class="kv" id="sim-kv"></div>
@@ -225,7 +225,7 @@ footer{padding:28px 0;color:var(--soft);font-size:13px}
   </div>
 </section>
 
-<footer><div class="wrap">Meridian Desk · student project. Data: Binance BTCUSDT daily and Apple daily (2015–17). For learning only, not financial advice. Nothing here places orders.</div></footer>
+<footer><div class="wrap">Meridian Desk · student project. Data: Binance BTCUSDT, NQ futures 5-minute (Yahoo), Nasdaq-100 and gold daily (Sina), Apple daily (2015–17). For learning only, not financial advice. Nothing here places orders.</div></footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -245,7 +245,7 @@ function ctx(cv) { const dpr = Math.min(devicePixelRatio, 2), W = cv.clientWidth
 const watch = (cv, fn) => new ResizeObserver(() => fn()).observe(cv);
 
 /* ---------- data ---------- */
-const DS = {aapl:{name:"Apple", path:"data/aapl_1d.json", ppy:252}, btc:{name:"Bitcoin", path:"data/btc_1d.json", ppy:365}};
+const DS = {aapl:{name:"Apple", path:"data/aapl_1d.json", ppy:252}, btc:{name:"Bitcoin", path:"data/btc_1d.json", ppy:365}, ndx:{name:"The Nasdaq-100", path:"data/ndx_1d.json", ppy:252, pts:true}, gc:{name:"Gold", path:"data/gc_1d.json", ppy:252}, nq5:{name:"NQ futures (5-minute candles)", path:"data/nq_5m.json", ppy:252, intraday:true}};
 const cache = {};
 async function data(k) {
   if (cache[k]) return cache[k];
@@ -385,7 +385,7 @@ async function note() {
   if (!flat && since === null && i > 60) tail = `, its biggest one-day ${up ? "gain" : "drop"} in the data`;
   else if (!flat && since !== null && i - since >= 20) tail = `, its biggest ${up ? "gain" : "drop"} since ${fmtD(r[since].t)}`;
   $("#ndate").textContent = fmtD(d.t) + " · daily close";
-  $("#nhead").textContent = `${name} ${verb} to ${price(d.c)}${tail}.`;
+  $("#nhead").textContent = `${name} ${verb} to ${DS[k].pts ? d.c.toLocaleString("en-AU", {maximumFractionDigits:2}) + " points" : price(d.c)}${tail}.`;
   const S = [];
   const size = Math.abs(z) < .5 ? "a quiet day" : Math.abs(z) < 1.5 ? "a normal-sized move" : Math.abs(z) < 2.5 ? "a big move" : "an unusually big move";
   S.push(`That's ${size}: ${Math.abs(z).toFixed(1)} standard deviations, bigger than ${(rank * 100).toFixed(0)}% of days in the past year.`);
@@ -405,7 +405,7 @@ async function note() {
   const fromHi = d.c / hi52 - 1;
   if (d.h >= hi52) S.push("It set a new 52-week high."); else if (d.l <= lo52) S.push("It set a new 52-week low."); else S.push(`It's ${(-fromHi * 100).toFixed(1)}% below its 52-week high.`);
   $("#nstory").innerHTML = S.map(s => `<li>${esc(s)}</li>`).join("");
-  kv($("#nkv"), [["Close", price(d.c)], ["Change", pct(ret, 2), ret >= 0 ? "pos" : "neg"], ["Size", Math.abs(z).toFixed(1) + "σ"], ["Volume vs avg", vRatio == null ? "–" : pct(vRatio, 0)], ["From 52w high", pct(fromHi)]]);
+  kv($("#nkv"), [["Close", DS[k].pts ? d.c.toLocaleString("en-AU", {maximumFractionDigits:2}) : price(d.c)], ["Change", pct(ret, 2), ret >= 0 ? "pos" : "neg"], ["Size", Math.abs(z).toFixed(1) + "σ"], ["Volume vs avg", vRatio == null ? "–" : pct(vRatio, 0)], ["From 52w high", pct(fromHi)]]);
   drawNote();
 }
 function drawNote() {
@@ -486,10 +486,11 @@ document.querySelectorAll("[id^=var-]").forEach(el => el.addEventListener("input
 
 /* ---------- trade the history ---------- */
 const ROUNDS = 40, CTX = 60;
+const dp = () => G && DS[G.k].intraday ? 2 : 1;
 let G = null;
 const best = () => { try { const v = localStorage.getItem("meridian-sim-best"); return v === null ? NaN : +v; } catch (e) { return NaN; } };
 async function newGame() {
-  let k = $("#sim-ds").value; if (k === "any") k = Math.random() < .5 ? "aapl" : "btc";
+  let k = $("#sim-ds").value; if (k === "any") { const ks = ["nq5", "ndx", "gc", "btc", "aapl"]; k = ks[Math.floor(Math.random() * ks.length)]; }
   let rows; try { rows = await data(k); } catch (e) { $("#sim-msg").textContent = e.message; return; }
   const s = CTX + Math.floor(Math.random() * (rows.length - CTX - ROUNDS - 1));
   G = {k, rows, start:s, i:s, base:rows[s - CTX + 1].c, eq:1, hold:1, right:0, picks:[], done:false};
@@ -508,7 +509,7 @@ function finish() {
   G.done = true; const ex = G.eq - G.hold, b = best(), traded = G.picks.filter(p => p.pos).length;
   let rec = ""; if (isNaN(b) || ex > b) { try { localStorage.setItem("meridian-sim-best", ex); } catch (e) {} rec = " New personal best."; }
   const r = G.rows, a = r[G.start + 1], z = r[G.i];
-  $("#sim-rev").innerHTML = `<div class="reveal">It was <b>${esc(DS[G.k].name)}</b>, ${esc(fmtD(a.t))} to ${esc(fmtD(z.t))}.<br>You made <b class="${G.eq >= 1 ? "pos" : "neg"}">${pct(G.eq - 1)}</b> vs <b>${pct(G.hold - 1)}</b> for holding, so you ${ex >= 0 ? "beat" : "lagged"} it by ${(Math.abs(ex) * 100).toFixed(1)} points. You called ${G.right} of ${traded} trades right.${rec}</div>`;
+  $("#sim-rev").innerHTML = `<div class="reveal">It was <b>${esc(DS[G.k].name)}</b>, ${esc(DS[G.k].intraday ? new Date(a.t * 1000).toLocaleString("en-AU", {timeZone:"Australia/Brisbane", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}) + " Brisbane" : fmtD(a.t))} to ${esc(DS[G.k].intraday ? new Date(z.t * 1000).toLocaleString("en-AU", {timeZone:"Australia/Brisbane", hour:"2-digit", minute:"2-digit"}) : fmtD(z.t))}.<br>You made <b class="${G.eq >= 1 ? "pos" : "neg"}">${pct(G.eq - 1, dp())}</b> vs <b>${pct(G.hold - 1, dp())}</b> for holding, so you ${ex >= 0 ? "beat" : "lagged"} it by ${(Math.abs(ex) * 100).toFixed(dp())} points. You called ${G.right} of ${traded} trades right.${rec}</div>`;
   $("#sim-msg").textContent = "Game over. Press New game for another.";
 }
 function simDraw() {
@@ -518,7 +519,7 @@ function simDraw() {
   const marks = G.picks.filter(p => p.pos && p.i >= a).map(p => ({i:p.i - a, up:p.pos > 0, col:p.pos > 0 ? "#22d39b" : "#ff5466"}));
   candles(cv, rows, {marks, hl:rows.length - 1, fy:v => v.toFixed(1)});
   const b = best();
-  kv($("#sim-kv"), [["Candle", Math.min(G.picks.length + (G.done ? 0 : 1), ROUNDS) + " / " + ROUNDS], ["You", pct(G.eq - 1), G.eq >= 1 ? "pos" : "neg"], ["Holding", pct(G.hold - 1), G.hold >= 1 ? "pos" : "neg"], ["Best vs hold", isNaN(b) ? "–" : pct(b)]]);
+  kv($("#sim-kv"), [["Candle", Math.min(G.picks.length + (G.done ? 0 : 1), ROUNDS) + " / " + ROUNDS], ["You", pct(G.eq - 1, dp()), G.eq >= 1 ? "pos" : "neg"], ["Holding", pct(G.hold - 1, dp()), G.hold >= 1 ? "pos" : "neg"], ["Best vs hold", isNaN(b) ? "–" : pct(b)]]);
 }
 $("#sim-go").onclick = newGame; $("#bL").onclick = () => act(1); $("#bF").onclick = () => act(0); $("#bS").onclick = () => act(-1);
 addEventListener("keydown", e => { if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || e.metaKey || e.ctrlKey) return; const k = e.key.toLowerCase(); if (k === "l") act(1); else if (k === "f") act(0); else if (k === "s") act(-1); });
