@@ -1,6 +1,6 @@
 // For personal research and education. It does not place orders.
 //@version=6
-indicator("Trading Toolkit Lite: Sessions + FVG + CHoCH + Absorption + Wickless stats", shorttitle = "Toolkit Lite", overlay = true,
+indicator("Trading Toolkit Lite: Sessions + FVG + CHoCH + Gamma levels", shorttitle = "Toolkit Lite", overlay = true,
      max_boxes_count = 300, max_lines_count = 300, max_labels_count = 300)
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -9,10 +9,8 @@ indicator("Trading Toolkit Lite: Sessions + FVG + CHoCH + Absorption + Wickless 
 //   Sessions .......... Asia / London / New York highs & lows + Brisbane times
 //   Fair value gaps ... choose Daily / 1h / 15m / 5m / 1m
 //   CHoCH ............. change of character, confirmed by candle close
-//   Absorption ........ ▲ buyers absorbed selling, ▼ sellers absorbed buying
-//                       (ESTIMATED from 1-minute candle direction, not bid/ask data)
-//   Wickless candles .. ▲ bullish candle with no lower wick, ▼ bearish with no upper
-//                       wick, plus a table testing what happened after each one
+//   Gamma levels ...... call wall / put wall / flip / max pain that YOU type in
+//                       each morning from a free GEX source (no options data here)
 // Lightweight version built to fit TradingView's free-plan calculation limit.
 // Use a 1–60 minute chart.
 // ═════════════════════════════════════════════════════════════════════════════
@@ -22,8 +20,7 @@ gOn    = "① SHOW / HIDE"
 onSess = input.bool(true, "Session highs & lows",       group = gOn)
 onFvg  = input.bool(true, "Fair value gaps",            group = gOn)
 onMs   = input.bool(true, "CHoCH",                      group = gOn)
-onAbs  = input.bool(true, "Absorption markers (▲ / ▼)", group = gOn)
-onWick = input.bool(true, "Wickless candles + stats table", group = gOn)
+onGam  = input.bool(true, "Gamma levels (typed in)",    group = gOn)
 
 // ── ② Sessions ───────────────────────────────────────────────────────────────
 gSe     = "② Sessions"
@@ -66,37 +63,25 @@ msLen   = input.int(5, "Structure swing strength", minval = 1, maxval = 50, grou
 upCol   = input.color(#22c55e, "Bullish", group = gC, inline = "mc")
 dnCol   = input.color(#ef4444, "Bearish", group = gC, inline = "mc")
 
-// ── ⑤ Absorption ─────────────────────────────────────────────────────────────
-gAb       = "⑤ Absorption (estimated from 1m candles)"
-ltfIn     = input.timeframe("1", "Intrabar timeframe", group = gAb)
-abVolMult = input.float(2.0, "Bar volume ≥ × 20-bar average", minval = 1, step = 0.1, group = gAb)
-abShare   = input.float(0.60, "Estimated aggressor share ≥", minval = 0.5, maxval = 1, step = 0.05, group = gAb)
-abRngMult = input.float(1.0, "Bar range ≤ × ATR(14)", minval = 0.1, step = 0.1, group = gAb,
-     tooltip = "Absorption = heavy volume with little price progress, so very wide bars are excluded.")
-abConfN   = input.int(3, "Bars the level must hold", minval = 1, maxval = 50, group = gAb)
-abHoldT   = input.int(2, "Ticks price may close beyond the level", minval = 0, group = gAb)
-
-// ── ⑥ Wickless candles + stats ───────────────────────────────────────────────
-gW       = "⑥ Wickless candles + stats"
-showWArr = input.bool(true, "Show arrows", group = gW, inline = "ws")
-showWTb  = input.bool(true, "Show stats table", group = gW, inline = "ws")
-wTolT    = input.int(0, "Wick tolerance (ticks)", minval = 0, group = gW,
-     tooltip = "0 = the candle must open exactly at its low (▲) or high (▼). 1–2 ticks also catches nearly wickless candles.")
-wMinBody = input.float(0.0, "Minimum body (× ATR 14)", minval = 0, step = 0.05, group = gW,
-     tooltip = "0 = any size. 0.3 ignores tiny candles.")
-wStop    = input.float(20, "Test stop (points)", minval = 0.25, step = 0.25, group = gW,
-     tooltip = "Each signal is tested as if you entered at the candle's close with this stop. On MNQ, 20 points = $40.")
-wRR      = input.float(2.0, "Test target (R multiple)", minval = 0.5, step = 0.5, group = gW,
-     tooltip = "2 = the target is twice the stop distance.")
-wMaxBars = input.int(24, "Give up after (bars)", minval = 1, maxval = 500, group = gW,
-     tooltip = "If neither the stop nor the target is hit, the test exits at the close after this many bars (a time-out). 24 bars = 2 hours on a 5m chart.")
-wLocLen  = input.int(48, "Location look-back (bars)", minval = 5, maxval = 500, group = gW,
-     tooltip = "Where the candle closed within the range of the last N bars. Bottom third = near a low, top third = near a high.")
-wSwLen   = input.int(20, "Sweep: level look-back (bars)", minval = 3, maxval = 500, group = gW,
-     tooltip = "A sweep = a candle wicks beyond the lowest low (or highest high) of the previous N bars, then closes back inside.")
-wSwRec   = input.int(6, "Sweep counts if within (bars)", minval = 0, maxval = 100, group = gW)
-wHours   = input.string("All hours", "Count signals during", options = ["All hours", "Asia", "London", "New York"], group = gW,
-     tooltip = "Uses the session times from ② Sessions. Arrows are always shown; this only filters the stats.")
+// ── ⑤ Gamma levels (you type these in each day) ──────────────────────────────
+gG     = "⑤ Gamma levels (enter each morning; 0 = hide)"
+gDate  = input.string("", "Date of these levels (shown on labels)", group = gG,
+     tooltip = "e.g. 17 Dec. Old gamma levels are misleading, so update or clear them daily.")
+gMult  = input.float(1.0, "Convert: multiply levels by", minval = 0.0001, step = 0.0001, group = gG,
+     tooltip = "1 if your source gives NQ or NDX levels. For QQQ levels on NQ, use NQ price ÷ QQQ price (about 41). NQ futures also trade above NDX cash by the basis, so expect a small offset.")
+gCall  = input.float(0, "Call wall",  group = gG, inline = "g1")
+gCallC = input.color(#22c55e, "",     group = gG, inline = "g1")
+gPut   = input.float(0, "Put wall",   group = gG, inline = "g2")
+gPutC  = input.color(#ef4444, "",     group = gG, inline = "g2")
+gFlip  = input.float(0, "Gamma flip", group = gG, inline = "g3")
+gFlipC = input.color(#e8c46a, "",     group = gG, inline = "g3")
+gMp    = input.float(0, "Max pain",   group = gG, inline = "g4")
+gMpC   = input.color(#b4a7ff, "",     group = gG, inline = "g4")
+gX1n   = input.string("Extra 1", "Extra level", group = gG, inline = "g5")
+gX1    = input.float(0, "",            group = gG, inline = "g5")
+gX2n   = input.string("Extra 2", "Extra level", group = gG, inline = "g6")
+gX2    = input.float(0, "",            group = gG, inline = "g6")
+gXC    = input.color(#7fd1c7, "Extra colour", group = gG)
 
 // ═════════════════════════════════════════════════════════════════════════════
 // ② SESSIONS
@@ -377,202 +362,30 @@ if barstate.isconfirmed
                  style = label.style_label_up, color = color.new(color.black, 100), textcolor = dnCol, size = size.small)
 
 // ═════════════════════════════════════════════════════════════════════════════
-// ⑤ ABSORPTION (estimated). Each 1-minute candle's volume counts as buying if
-// it closed up, selling if it closed down, half each if flat. A marker appears
-// only after the level has held for N bars.
+// ⑤ GAMMA LEVELS (typed in by you; TradingView has no options data)
 // ═════════════════════════════════════════════════════════════════════════════
-effTf = timeframe.in_seconds() > timeframe.in_seconds(ltfIn) ? ltfIn : timeframe.period
-[buyArr, volArr] = request.security_lower_tf(syminfo.tickerid, effTf,
-     [close > open ? volume : close < open ? 0.0 : volume * 0.5, volume])
-fbChart = close > open ? 1.0 : close < open ? 0.0 : 0.5
-estBuy  = volArr.size() > 0 ? buyArr.sum() : volume * fbChart
-estSell = (volArr.size() > 0 ? volArr.sum() : volume) - estBuy
-
-var array<int>   pBar  = array.new_int()
-var array<float> pLvl  = array.new_float()
-var array<int>   pSide = array.new_int()
-atr      = ta.atr(14)
-abVolAvg = ta.sma(volume, 20)[1]
-abTol    = abHoldT * syminfo.mintick
-confBuyAbs  = false
-confSellAbs = false
-
-if onAbs and barstate.isconfirmed
-    if pBar.size() > 0
-        for i = pBar.size() - 1 to 0
-            side   = pSide.get(i)
-            lvl    = pLvl.get(i)
-            b0     = pBar.get(i)
-            broken = side == 1 ? close < lvl - abTol : close > lvl + abTol
-            if broken or bar_index - b0 >= abConfN
-                if not broken
-                    label.new(b0, lvl, side == 1 ? "▲" : "▼",
-                         style = side == 1 ? label.style_label_up : label.style_label_down,
-                         color = color.new(side == 1 ? #3aa6b9 : #e07a3f, 0), textcolor = color.white, size = size.small,
-                         tooltip = (side == 1 ? "Buyers absorbed selling" : "Sellers absorbed buying") + " (estimated). Not a trading signal.")
-                    if side == 1
-                        confBuyAbs := true
-                    else
-                        confSellAbs := true
-                pBar.remove(i)
-                pLvl.remove(i)
-                pSide.remove(i)
-    rng = high - low
-    tot = estBuy + estSell
-    if abVolAvg > 0 and tot > 0 and rng > 0 and volume >= abVolMult * abVolAvg and rng <= abRngMult * atr
-        loc = (close - low) / rng
-        if estSell / tot >= abShare and loc >= 0.5
-            pBar.push(bar_index)
-            pLvl.push(low)
-            pSide.push(1)
-        if estBuy / tot >= abShare and loc <= 0.5
-            pBar.push(bar_index)
-            pLvl.push(high)
-            pSide.push(-1)
-
-// ═════════════════════════════════════════════════════════════════════════════
-// ⑥ WICKLESS CANDLES + STATS
-// ▲ = bullish candle that opened at its low (no lower wick).
-// ▼ = bearish candle that opened at its high (no upper wick).
-// Each signal is tested: entry at the candle's close, fixed stop, target = R × stop.
-// If the stop and target are both touched in the same bar, it counts as a LOSS
-// (worst case, because the order inside the bar is unknown). Fees are ignored.
-// ═════════════════════════════════════════════════════════════════════════════
-wTol   = wTolT * syminfo.mintick
-bodyOk = close != open and math.abs(close - open) >= wMinBody * atr
-wBull  = close > open and open - low <= wTol and bodyOk
-wBear  = close < open and high - open <= wTol and bodyOk
-
-rHi  = ta.highest(high, wLocLen)
-rLo  = ta.lowest(low, wLocLen)
-wPos = rHi > rLo ? (close - rLo) / (rHi - rLo) : 0.5
-
-prevLo = ta.lowest(low, wSwLen)[1]
-prevHi = ta.highest(high, wSwLen)[1]
-swBull = low < prevLo and close > prevLo
-swBear = high > prevHi and close < prevHi
-bsBull = ta.barssince(swBull)
-bsBear = ta.barssince(swBear)
-
-hourOk = wHours == "All hours" ? true : wHours == "Asia" ? inA : wHours == "London" ? inL : inN
-
-plotshape(onWick and showWArr and wBull, "Wickless bullish", shape.triangleup,   location.belowbar, color.new(#4caf50, 0), size = size.small)
-plotshape(onWick and showWArr and wBear, "Wickless bearish", shape.triangledown, location.abovebar, color.new(#ef5350, 0), size = size.small)
-
-// Stats rows (each signal can count in several rows).
-var array<string> wNames = array.from(
-     "All signals",
-     "▲ Bullish (no lower wick)",
-     "▼ Bearish (no upper wick)",
-     "Good spot (▲ near low / ▼ near high)",
-     "Middle of range",
-     "Bad spot (▲ near high / ▼ near low)",
-     "After a sweep (same direction)",
-     "No recent sweep",
-     "Good spot + sweep")
-var array<int>   stW = array.new_int(9, 0)
-var array<int>   stL = array.new_int(9, 0)
-var array<int>   stT = array.new_int(9, 0)
-var array<float> stR = array.new_float(9, 0.0)
-
-var array<float> tEnt  = array.new_float()
-var array<int>   tDir  = array.new_int()
-var array<int>   tBar  = array.new_int()
-var array<int>   tMask = array.new_int()
-
-bitOn(int mask, int k) =>
-    math.floor(mask / math.pow(2, k)) % 2 == 1
-
-addStat(int mask, int res, float r) =>
-    for k = 0 to 8
-        if bitOn(mask, k)
-            if res == 1
-                stW.set(k, stW.get(k) + 1)
-            else if res == -1
-                stL.set(k, stL.get(k) + 1)
-            else
-                stT.set(k, stT.get(k) + 1)
-            stR.set(k, stR.get(k) + r)
-
-if onWick and barstate.isconfirmed
-    // 1) Resolve open test trades
-    if tEnt.size() > 0
-        for i = tEnt.size() - 1 to 0
-            e  = tEnt.get(i)
-            d  = tDir.get(i)
-            b0 = tBar.get(i)
-            if bar_index > b0
-                stopPx = e - d * wStop
-                tgtPx  = e + d * wStop * wRR
-                hitS   = d == 1 ? low <= stopPx : high >= stopPx
-                hitT   = d == 1 ? high >= tgtPx : low <= tgtPx
-                int   res = 0
-                float r   = 0.0
-                if hitS
-                    res := -1
-                    r   := -1.0
-                else if hitT
-                    res := 1
-                    r   := wRR
-                else if bar_index - b0 >= wMaxBars
-                    res := 2
-                    r   := d * (close - e) / wStop
-                if res != 0
-                    addStat(tMask.get(i), res, r)
-                    tEnt.remove(i)
-                    tDir.remove(i)
-                    tBar.remove(i)
-                    tMask.remove(i)
-    // 2) Record new signals
-    if hourOk and (wBull or wBear)
-        d     = wBull ? 1 : -1
-        good  = d == 1 ? wPos <= 1.0 / 3.0 : wPos >= 2.0 / 3.0
-        bad   = d == 1 ? wPos >= 2.0 / 3.0 : wPos <= 1.0 / 3.0
-        bs    = d == 1 ? bsBull : bsBear
-        swept = not na(bs) and bs <= wSwRec
-        mask  = 1 + (d == 1 ? 2 : 4) + (good ? 8 : bad ? 32 : 16) + (swept ? 64 : 128) + (good and swept ? 256 : 0)
-        tEnt.push(close)
-        tDir.push(d)
-        tBar.push(bar_index)
-        tMask.push(mask)
-        if tEnt.size() > 300
-            tEnt.shift()
-            tDir.shift()
-            tBar.shift()
-            tMask.shift()
-
-var table wTb = table.new(position.top_right, 7, 12, bgcolor = color.new(#10131a, 10), border_color = color.new(#2a3242, 0), border_width = 1)
-if barstate.isfirst and onWick and showWTb
-    table.merge_cells(wTb, 0, 0, 6, 0)
-    table.merge_cells(wTb, 0, 11, 6, 11)
+var array<line>  gLines = array.new_line()
+var array<label> gLbls  = array.new_label()
+gDraw(float px, string name, color col) =>
+    if not na(px) and px > 0
+        y = px * gMult
+        gLines.push(line.new(bar_index - 1, y, bar_index, y, extend = extend.both, color = col, width = 2, style = line.style_dashed))
+        gLbls.push(label.new(bar_index + 3, y, name + " " + str.tostring(y, format.mintick) + (gDate != "" ? " · " + gDate : ""),
+             style = label.style_label_left, color = color.new(col, 75), textcolor = color.white, size = size.small))
 if barstate.islast
-    if onWick and showWTb
-        mc = color.new(#7d8799, 0)
-        tc = color.new(#d7dce5, 0)
-        table.cell(wTb, 0, 0, "Wickless test · stop " + str.tostring(wStop) + " pts · target " + str.tostring(wRR) + "R · max " + str.tostring(wMaxBars) + " bars · " + wHours,
-             text_color = mc, text_size = size.small, text_halign = text.align_left)
-        heads = array.from("Setup", "Trades", "Wins", "Losses", "Time-outs", "Win %", "Avg R")
-        for c = 0 to 6
-            table.cell(wTb, c, 1, heads.get(c), text_color = mc, text_size = size.small, text_halign = c == 0 ? text.align_left : text.align_right)
-        for k = 0 to 8
-            w = stW.get(k)
-            l = stL.get(k)
-            t = stT.get(k)
-            n = w + l + t
-            rc = n < 30 ? color.new(tc, 50) : tc
-            avgR = n > 0 ? stR.get(k) / n : 0.0
-            arc = n == 0 ? rc : avgR > 0 ? color.new(#22c55e, n < 30 ? 50 : 0) : color.new(#ef4444, n < 30 ? 50 : 0)
-            table.cell(wTb, 0, k + 2, wNames.get(k), text_color = rc, text_size = size.small, text_halign = text.align_left)
-            table.cell(wTb, 1, k + 2, str.tostring(n), text_color = rc, text_size = size.small, text_halign = text.align_right)
-            table.cell(wTb, 2, k + 2, str.tostring(w), text_color = rc, text_size = size.small, text_halign = text.align_right)
-            table.cell(wTb, 3, k + 2, str.tostring(l), text_color = rc, text_size = size.small, text_halign = text.align_right)
-            table.cell(wTb, 4, k + 2, str.tostring(t), text_color = rc, text_size = size.small, text_halign = text.align_right)
-            table.cell(wTb, 5, k + 2, n > 0 ? str.tostring(100.0 * w / n, "#.0") + "%" : "–", text_color = rc, text_size = size.small, text_halign = text.align_right)
-            table.cell(wTb, 6, k + 2, n > 0 ? str.tostring(avgR, "+#.00;-#.00") : "–", text_color = arc, text_size = size.small, text_halign = text.align_right)
-        table.cell(wTb, 0, 11, "Avg R above 0 = made money in the test (before fees). Break-even win % at " + str.tostring(wRR) + "R ≈ " + str.tostring(100.0 / (1 + wRR), "#") + "%. Faded rows have fewer than 30 trades: not enough to trust.",
-             text_color = mc, text_size = size.tiny, text_halign = text.align_left)
-    else
-        table.clear(wTb, 0, 0, 6, 11)
+    for l in gLines
+        l.delete()
+    for lb in gLbls
+        lb.delete()
+    gLines.clear()
+    gLbls.clear()
+    if onGam
+        gDraw(gCall, "Call wall", gCallC)
+        gDraw(gPut,  "Put wall",  gPutC)
+        gDraw(gFlip, "Gamma flip", gFlipC)
+        gDraw(gMp,   "Max pain",  gMpC)
+        gDraw(gX1,   gX1n,        gXC)
+        gDraw(gX2,   gX2n,        gXC)
 
 // ── Note when a chosen FVG timeframe is lower than the chart ─────────────────
 hiddenTf = ""
@@ -592,7 +405,3 @@ if barstate.islast
 // ── Alerts (choose "Once per bar close") ─────────────────────────────────────
 alertcondition(chochUp and onMs, "Bullish CHoCH", "{{ticker}}: bullish CHoCH")
 alertcondition(chochDn and onMs, "Bearish CHoCH", "{{ticker}}: bearish CHoCH")
-alertcondition(confBuyAbs,  "Buyer absorption (est.)",  "{{ticker}}: estimated buyer absorption held (research marker, not a signal)")
-alertcondition(confSellAbs, "Seller absorption (est.)", "{{ticker}}: estimated seller absorption held (research marker, not a signal)")
-alertcondition(onWick and wBull and barstate.isconfirmed, "Wickless bullish candle", "{{ticker}}: bullish candle with no lower wick (research marker, not a signal)")
-alertcondition(onWick and wBear and barstate.isconfirmed, "Wickless bearish candle", "{{ticker}}: bearish candle with no upper wick (research marker, not a signal)")
