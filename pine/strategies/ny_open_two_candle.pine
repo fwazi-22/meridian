@@ -8,207 +8,228 @@ strategy("NY Open Two-Candle Drive + AMD (backtest)", shorttitle = "NY 2-Candle"
      slippage = 1,
      process_orders_on_close = true,
      pyramiding = 0,
-     max_labels_count = 500)
+     max_labels_count = 500, max_lines_count = 500)
 
 // ═════════════════════════════════════════════════════════════════════════════
-// HOW IT WORKS (use a 3-minute chart of MNQ or NQ)
-// OPENING DRIVE: after 9:30 New York, wait for two 3-minute candles to close.
-//   Both bullish with strong bodies and small wicks → buy. Both bearish → sell.
-//   Weak candles → keep checking the next pair. If no valid pair closes within
-//   the window (default 12 minutes) → no trade that day.
-// AMD REVERSAL (optional): after the opening drive, if 3 candles in a row close
-//   in the OPPOSITE direction (distribution), trade that opposite direction.
-// Exits: stop, fixed R target, or flat at the cut-off time. Fees + 1 tick slippage.
+// USE A 3-MINUTE CHART OF MNQ1! OR NQ1!
+// OPENING DRIVE: after 9:30 New York, two 3-minute candles close in the same
+//   direction with strong bodies and small wicks → trade that direction.
+//   Weak candles → keep checking the next pair. Nothing valid by 12 minutes → no trade.
+// AMD REVERSAL (optional): after the drive, 3 candles in a row close the other
+//   way → trade the other way.
+// Grey dots = a signal that was found but skipped (the table says why).
 // ═════════════════════════════════════════════════════════════════════════════
 
 // ── Inputs ───────────────────────────────────────────────────────────────────
 gM = "① Mode"
-mode     = input.string("Opening drive only", "Which trades",
-     options = ["Opening drive only", "AMD reversal only", "Both"], group = gM)
+mode      = input.string("Opening drive only", "Which trades", options = ["Opening drive only", "AMD reversal only", "Both"], group = gM)
 maxTrades = input.int(1, "Max trades per day", minval = 1, maxval = 3, group = gM,
-     tooltip = "Your rule is 1. With 'Both', set 2 to let the AMD trade happen after a drive trade.")
+     tooltip = "Your rule is 1. Use 2 with 'Both' so the AMD trade can follow a drive trade.")
 
-gS = "② Candle filter"
-bodyPct  = input.float(60, "Strong body: body ≥ % of candle range", minval = 10, maxval = 100, group = gS)
-wickPct  = input.float(25, "Small wick: each wick ≤ % of range", minval = 0, maxval = 100, group = gS)
-minRange = input.float(8, "Minimum candle range (points)", minval = 0, step = 0.25, group = gS,
-     tooltip = "Filters out tiny candles. NQ/MNQ points.")
-winMins  = input.int(12, "Window after 9:30 to find the pair (minutes)", minval = 6, maxval = 60, step = 3, group = gS,
-     tooltip = "The pair's second candle must CLOSE within this many minutes of 9:30. 12 = your consolidation rule.")
+gS = "② Strong candle"
+bodyPct  = input.float(55, "Body ≥ % of candle range", minval = 10, maxval = 100, group = gS)
+wickPct  = input.float(30, "Each wick ≤ % of candle range", minval = 0, maxval = 100, group = gS)
+minRange = input.float(5, "Candle range ≥ (points)", minval = 0, step = 0.25, group = gS)
+winMins  = input.int(12, "Pair must close within (minutes after 9:30)", minval = 6, maxval = 60, step = 3, group = gS)
 
 gA = "③ AMD reversal"
 amdN      = input.int(3, "Opposite candles in a row", minval = 2, maxval = 6, group = gA)
-amdStrong = input.bool(false, "Opposite candles must pass the strong-body filter too", group = gA)
-amdEnd    = input.int(90, "Look for the reversal until (minutes after 9:30)", minval = 15, maxval = 390, group = gA)
+amdStrong = input.bool(false, "Opposite candles must also be strong", group = gA)
+amdEnd    = input.int(90, "Look until (minutes after 9:30)", minval = 15, maxval = 385, group = gA)
 
 gR = "④ Risk"
-stopMode  = input.string("Structure", "Stop placement", options = ["Structure", "Fixed points"], group = gR,
-     tooltip = "Structure: beyond the low/high of the signal candles. Fixed: a set number of points.")
+stopMode  = input.string("Low/high of 2nd candle", "Stop placement",
+     options = ["Low/high of 2nd candle", "Low/high of both candles", "Fixed points"], group = gR)
 fixedStop = input.float(20, "Fixed stop (points)", minval = 1, step = 0.25, group = gR)
-bufferPts = input.float(1, "Buffer beyond structure (points)", minval = 0, step = 0.25, group = gR)
+bufferPts = input.float(1, "Buffer beyond the candle (points)", minval = 0, step = 0.25, group = gR)
+minStop   = input.float(5, "Min stop (points)", minval = 0.25, step = 0.25, group = gR,
+     tooltip = "Stops smaller than this get widened to this, so noise doesn't stop you instantly.")
 maxStop   = input.float(40, "Max stop (points)", minval = 1, step = 0.25, group = gR)
-bigStop   = input.string("Skip trade", "If the stop is bigger than max", options = ["Skip trade", "Cap at max"], group = gR)
-rr        = input.float(2.0, "Target (R multiple)", minval = 0.5, step = 0.25, group = gR)
-flatMins  = input.int(120, "Close any open trade at (minutes after 9:30)", minval = 15, maxval = 385, group = gR,
+bigStop   = input.string("Cap at max", "If the stop is bigger than max", options = ["Cap at max", "Skip trade"], group = gR)
+rr        = input.float(2.0, "Target (R)", minval = 0.5, step = 0.25, group = gR)
+flatMins  = input.int(120, "Close open trades at (minutes after 9:30)", minval = 15, maxval = 385, group = gR,
      tooltip = "120 = 11:30 New York.")
 
-gD = "⑤ Test period"
-startT = input.time(timestamp("2024-01-01T00:00:00"), "Start date", group = gD)
+// ── Time ─────────────────────────────────────────────────────────────────────
+NY      = "America/New_York"
+is3m    = timeframe.isminutes and timeframe.multiplier == 3
+mOpen   = hour(time, NY) * 60 + minute(time, NY) - 570   // minutes after 9:30 at bar start
+closeM  = mOpen + 3                                        // minutes after 9:30 at bar close
+inRTH   = mOpen >= 0 and mOpen < 390
+newDay  = inRTH and (not inRTH[1] or dayofmonth(time, NY) != dayofmonth(time[1], NY))
 
-// ── Time helpers ─────────────────────────────────────────────────────────────
-NY = "America/New_York"
-isDay   = timeframe.isintraday and timeframe.multiplier == 3 and timeframe.isminutes
-nyMins  = hour(time, NY) * 60 + minute(time, NY)
-mOpen   = nyMins - 570                           // minutes since 9:30 at this bar's START
-inTest  = time >= startT
-newDay  = mOpen == 0 or (mOpen > 0 and mOpen[1] < 0) or (mOpen >= 0 and dayofmonth(time, NY) != dayofmonth(time[1], NY))
-closeM  = mOpen + 3                              // minutes since 9:30 at this bar's CLOSE (3m chart)
-
-// ── Candle classification ────────────────────────────────────────────────────
+// ── Candles ──────────────────────────────────────────────────────────────────
 rng    = high - low
 body   = math.abs(close - open)
 upW    = high - math.max(open, close)
 dnW    = math.min(open, close) - low
 dirC   = close > open ? 1 : close < open ? -1 : 0
-strong = rng > 0 and rng >= minRange and body / rng * 100 >= bodyPct and upW / rng * 100 <= wickPct and dnW / rng * 100 <= wickPct
+strong = rng > 0 and rng >= minRange and body >= rng * bodyPct / 100 and upW <= rng * wickPct / 100 and dnW <= rng * wickPct / 100
 
-// ── Daily state ──────────────────────────────────────────────────────────────
+// ── Day state ────────────────────────────────────────────────────────────────
 var int   tradesToday = 0
-var int   driveDir    = 0       // direction of the opening drive (0 = none yet)
-var int   driveBar    = na
+var int   driveDir    = 0
+var int   driveBar    = -1
 var bool  amdDone     = false
 var int   oppCount    = 0
 var float oppHi       = na
 var float oppLo       = na
-var bool  dayActive   = false
+var float entryRisk   = na
+
+// Diagnostics
+var int nDays = 0
+var int nDrive = 0
+var int nAmd = 0
+var int nSkipBig = 0
+var int nSkipBusy = 0
 
 if newDay
     tradesToday := 0
     driveDir    := 0
-    driveBar    := na
+    driveBar    := -1
     amdDone     := false
     oppCount    := 0
     oppHi       := na
     oppLo       := na
-    dayActive   := true
-if mOpen < 0 or mOpen >= 390
-    dayActive := false
+    nDays       += 1
 
-// ── Risk / entry helper ──────────────────────────────────────────────────────
-var float entryRisk = na
-var string entryTag = ""
+// ── Stats (process closed trades first) ──────────────────────────────────────
+var array<int>   nT = array.new_int(3, 0)
+var array<int>   nW = array.new_int(3, 0)
+var array<float> sR = array.new_float(3, 0.0)
+var array<float> sP = array.new_float(3, 0.0)
+var array<float> riskByTrade = array.new_float()
+var int seen = 0
+if strategy.closedtrades > seen
+    for i = seen to strategy.closedtrades - 1
+        float pts = (strategy.closedtrades.exit_price(i) - strategy.closedtrades.entry_price(i)) * math.sign(strategy.closedtrades.size(i))
+        float rk  = i < riskByTrade.size() ? riskByTrade.get(i) : fixedStop
+        int k = str.startswith(strategy.closedtrades.entry_id(i), "AMD") ? 1 : 0
+        nT.set(k, nT.get(k) + 1)
+        nW.set(k, nW.get(k) + (pts > 0 ? 1 : 0))
+        sR.set(k, sR.get(k) + pts / rk)
+        sP.set(k, sP.get(k) + pts)
+        nT.set(2, nT.get(2) + 1)
+        nW.set(2, nW.get(2) + (pts > 0 ? 1 : 0))
+        sR.set(2, sR.get(2) + pts / rk)
+        sP.set(2, sP.get(2) + pts)
+    seen := strategy.closedtrades
 
-stopDist(float structStop, int d) =>
-    float raw = stopMode == "Fixed points" ? fixedStop : d == 1 ? close - structStop : structStop - close
-    float out = raw <= 0 ? na : raw > maxStop ? (bigStop == "Cap at max" ? maxStop : na) : raw
-    out
+// ── Signals ──────────────────────────────────────────────────────────────────
+bool  goLong  = false
+bool  goShort = false
+string tag    = ""
+float dist    = na
+bool  skipped = false
 
-enter(int d, float dist, string tag) =>
-    string id = tag + (d == 1 ? " L" : " S")
-    float stopPx = close - d * dist
-    float tgtPx  = close + d * dist * rr
-    strategy.entry(id, d == 1 ? strategy.long : strategy.short, comment = id)
-    strategy.exit(id + " exit", from_entry = id, stop = stopPx, limit = tgtPx)
-    label.new(bar_index, d == 1 ? low : high, tag, style = d == 1 ? label.style_label_up : label.style_label_down,
-         color = d == 1 ? color.new(#22c55e, 10) : color.new(#ef4444, 10), textcolor = color.white, size = size.tiny)
-    line.new(bar_index, stopPx, bar_index + 6, stopPx, color = color.new(#ef4444, 0), width = 1)
-    line.new(bar_index, tgtPx, bar_index + 6, tgtPx, color = color.new(#22c55e, 0), width = 1)
-
-// ── Stats in R (per setup) ───────────────────────────────────────────────────
-var array<string> names = array.from("Drive", "AMD", "All")
-var array<int>    nT = array.new_int(3, 0)
-var array<int>    nW = array.new_int(3, 0)
-var array<float>  sR = array.new_float(3, 0.0)
-var array<float>  sP = array.new_float(3, 0.0)
-var int lastClosed = 0
-if strategy.closedtrades > lastClosed
-    for i = lastClosed to strategy.closedtrades - 1
-        float ep  = strategy.closedtrades.entry_price(i)
-        float xp  = strategy.closedtrades.exit_price(i)
-        float sz  = strategy.closedtrades.size(i)
-        float pts = (xp - ep) * math.sign(sz)
-        string cm = strategy.closedtrades.entry_id(i)
-        float rk  = na(entryRisk) ? fixedStop : entryRisk
-        float r   = pts / rk
-        int k = str.startswith(cm, "AMD") ? 1 : 0
-        for j in array.from(k, 2)
-            nT.set(j, nT.get(j) + 1)
-            nW.set(j, nW.get(j) + (pts > 0 ? 1 : 0))
-            sR.set(j, sR.get(j) + r)
-            sP.set(j, sP.get(j) + pts)
-    lastClosed := strategy.closedtrades
-
-// ── 1) Opening drive: two strong candles, same direction, closing inside the window ──
-pairOK = dayActive and isDay and mOpen >= 3 and closeM <= winMins and dirC != 0 and dirC == dirC[1]
-     and strong and strong[1] and mOpen[1] >= 0
-driveSignal = driveDir == 0 and pairOK
-
-if driveSignal and inTest
+// 1) Opening drive
+pairOK = is3m and inRTH and mOpen >= 3 and closeM <= winMins and inRTH[1] and mOpen[1] >= 0
+     and dirC != 0 and dirC == dirC[1] and strong and strong[1]
+if driveDir == 0 and pairOK
     driveDir := dirC
     driveBar := bar_index
-    if mode != "AMD reversal only" and strategy.position_size == 0 and tradesToday < maxTrades
-        float structStop = dirC == 1 ? math.min(low, low[1]) - bufferPts : math.max(high, high[1]) + bufferPts
-        float dist = stopDist(structStop, dirC)
-        if not na(dist)
-            entryRisk := dist
-            entryTag  := "Drive"
-            enter(dirC, dist, "Drive")
-            tradesToday += 1
+    nDrive += 1
+    if mode != "AMD reversal only"
+        float lvl = stopMode == "Low/high of 2nd candle" ? (dirC == 1 ? low : high)
+             : (dirC == 1 ? math.min(low, low[1]) : math.max(high, high[1]))
+        float d0 = stopMode == "Fixed points" ? fixedStop : math.abs(close - lvl) + bufferPts
+        d0 := math.max(d0, minStop)
+        if d0 > maxStop and bigStop == "Skip trade"
+            nSkipBig += 1
+            skipped := true
+        else if strategy.position_size != 0 or tradesToday >= maxTrades
+            nSkipBusy += 1
+            skipped := true
+        else
+            dist := math.min(d0, maxStop)
+            tag  := "Drive"
+            goLong  := dirC == 1
+            goShort := dirC == -1
 
-// ── 2) AMD reversal: N candles in a row against the drive ─────────────────────
-if dayActive and isDay and inTest and driveDir != 0 and not amdDone and not na(driveBar) and bar_index > driveBar
+// 2) AMD reversal
+if is3m and inRTH and driveDir != 0 and not amdDone and bar_index > driveBar and not goLong and not goShort
     bool opp = dirC == -driveDir and (not amdStrong or strong)
     if opp
         oppCount += 1
         oppHi := na(oppHi) ? high : math.max(oppHi, high)
-        oppLo := na(oppLo) ? low  : math.min(oppLo, low)
+        oppLo := na(oppLo) ? low : math.min(oppLo, low)
     else
         oppCount := 0
         oppHi := na
         oppLo := na
     if oppCount >= amdN and closeM <= amdEnd
         amdDone := true
-        int d = -driveDir
-        if mode != "Opening drive only" and strategy.position_size == 0 and tradesToday < maxTrades
-            float structStop = d == 1 ? oppLo - bufferPts : oppHi + bufferPts
-            float dist = stopDist(structStop, d)
-            if not na(dist)
-                entryRisk := dist
-                entryTag  := "AMD"
-                enter(d, dist, "AMD")
-                tradesToday += 1
+        nAmd += 1
+        if mode != "Opening drive only"
+            int d = -driveDir
+            float lvl = d == 1 ? oppLo : oppHi
+            float d0 = stopMode == "Fixed points" ? fixedStop : math.abs(close - lvl) + bufferPts
+            d0 := math.max(d0, minStop)
+            if d0 > maxStop and bigStop == "Skip trade"
+                nSkipBig += 1
+                skipped := true
+            else if strategy.position_size != 0 or tradesToday >= maxTrades
+                nSkipBusy += 1
+                skipped := true
+            else
+                dist := math.min(d0, maxStop)
+                tag  := "AMD"
+                goLong  := d == 1
+                goShort := d == -1
 
-// ── 3) Time exit ─────────────────────────────────────────────────────────────
-if strategy.position_size != 0 and (closeM >= flatMins or (mOpen >= 0 and mOpen < 3 and newDay))
+// ── Orders ───────────────────────────────────────────────────────────────────
+if goLong or goShort
+    int d = goLong ? 1 : -1
+    string id = tag + (goLong ? " L" : " S")
+    float stopPx = close - d * dist
+    float tgtPx  = close + d * dist * rr
+    riskByTrade.push(dist)
+    strategy.entry(id, goLong ? strategy.long : strategy.short)
+    strategy.exit(id + " X", from_entry = id, stop = stopPx, limit = tgtPx)
+    tradesToday += 1
+    entryRisk := dist
+    line.new(bar_index, stopPx, bar_index + 8, stopPx, color = color.new(#ef4444, 0), width = 2)
+    line.new(bar_index, tgtPx, bar_index + 8, tgtPx, color = color.new(#22c55e, 0), width = 2)
+    label.new(bar_index, goLong ? low : high, tag + " " + str.tostring(dist, "#.##") + " pts",
+         style = goLong ? label.style_label_up : label.style_label_down,
+         color = goLong ? color.new(#22c55e, 0) : color.new(#ef4444, 0), textcolor = color.white, size = size.tiny)
+
+if strategy.position_size != 0 and (closeM >= flatMins or not inRTH)
     strategy.close_all(comment = "Time exit")
 
 // ── Visuals ──────────────────────────────────────────────────────────────────
-bgcolor(isDay and mOpen >= 0 and closeM <= winMins ? color.new(#e8c46a, 88) : na, title = "Opening window")
-plotshape(driveSignal and inTest, "Opening drive", shape.diamond, location.top, driveDir == 1 ? #22c55e : #ef4444, size = size.tiny)
+bgcolor(is3m and inRTH and closeM <= winMins ? color.new(#e8c46a, 88) : na, title = "Opening window")
+plotshape(skipped, "Skipped signal", shape.circle, location.abovebar, color.new(color.gray, 0), size = size.tiny)
 
-var bool mergedOnce = false
-var table tb = table.new(position.top_right, 6, 6, bgcolor = color.new(#10131a, 10), border_color = color.new(#2a3242, 0), border_width = 1)
+var table tb = table.new(position.top_right, 6, 7, bgcolor = color.new(#10131a, 5), border_color = color.new(#2a3242, 0), border_width = 1)
 if barstate.islast
     tc = color.new(#d7dce5, 0)
-    mc = color.new(#7d8799, 0)
-    if not isDay
-        table.cell(tb, 0, 0, "Switch the chart to 3 minutes: this strategy only works on a 3m chart.", text_color = color.orange, text_size = size.small)
+    mc = color.new(#8a94a6, 0)
+    if not is3m
+        table.cell(tb, 0, 0, "Set the chart to 3 minutes", text_color = color.orange, text_size = size.normal)
     else
         heads = array.from("Setup", "Trades", "Win %", "Avg R", "Net pts", "Total R")
+        names = array.from("Drive", "AMD", "All")
         for c = 0 to 5
             table.cell(tb, c, 0, heads.get(c), text_color = mc, text_size = size.small)
         for k = 0 to 2
             n = nT.get(k)
             avgR = n > 0 ? sR.get(k) / n : 0.0
             col = n == 0 ? tc : avgR > 0 ? color.new(#22c55e, 0) : color.new(#ef4444, 0)
-            table.cell(tb, 0, k + 1, names.get(k), text_color = tc, text_size = size.small, text_halign = text.align_left)
+            table.cell(tb, 0, k + 1, names.get(k), text_color = tc, text_size = size.small)
             table.cell(tb, 1, k + 1, str.tostring(n), text_color = tc, text_size = size.small)
-            table.cell(tb, 2, k + 1, n > 0 ? str.tostring(100.0 * nW.get(k) / n, "#.0") + "%" : "–", text_color = tc, text_size = size.small)
-            table.cell(tb, 3, k + 1, n > 0 ? str.tostring(avgR, "+#.00;-#.00") : "–", text_color = col, text_size = size.small)
-            table.cell(tb, 4, k + 1, n > 0 ? str.tostring(sP.get(k), "+#.##;-#.##") : "–", text_color = col, text_size = size.small)
-            table.cell(tb, 5, k + 1, n > 0 ? str.tostring(sR.get(k), "+#.0;-#.0") : "–", text_color = col, text_size = size.small)
-        if not mergedOnce
-            table.merge_cells(tb, 0, 4, 5, 4)
-            mergedOnce := true
-        table.cell(tb, 0, 4, "Break-even win % at " + str.tostring(rr) + "R ≈ " + str.tostring(100.0 / (1 + rr), "#") + "% (before fees). Under 30 trades = not enough to trust.",
-             text_color = mc, text_size = size.tiny, text_halign = text.align_left)
+            table.cell(tb, 2, k + 1, n > 0 ? str.tostring(100.0 * nW.get(k) / n, "#.0") + "%" : "-", text_color = tc, text_size = size.small)
+            table.cell(tb, 3, k + 1, n > 0 ? str.tostring(avgR, "+#.00;-#.00") : "-", text_color = col, text_size = size.small)
+            table.cell(tb, 4, k + 1, n > 0 ? str.tostring(sP.get(k), "+#.##;-#.##") : "-", text_color = col, text_size = size.small)
+            table.cell(tb, 5, k + 1, n > 0 ? str.tostring(sR.get(k), "+#.0;-#.0") : "-", text_color = col, text_size = size.small)
+        table.cell(tb, 0, 4, "NY sessions loaded", text_color = mc, text_size = size.small)
+        table.cell(tb, 1, 4, str.tostring(nDays), text_color = tc, text_size = size.small)
+        table.cell(tb, 2, 4, "Drive signals", text_color = mc, text_size = size.small)
+        table.cell(tb, 3, 4, str.tostring(nDrive), text_color = tc, text_size = size.small)
+        table.cell(tb, 4, 4, "AMD signals", text_color = mc, text_size = size.small)
+        table.cell(tb, 5, 4, str.tostring(nAmd), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 5, "Skipped: stop > max", text_color = mc, text_size = size.small)
+        table.cell(tb, 1, 5, str.tostring(nSkipBig), text_color = tc, text_size = size.small)
+        table.cell(tb, 2, 5, "Skipped: in trade / daily max", text_color = mc, text_size = size.small)
+        table.cell(tb, 3, 5, str.tostring(nSkipBusy), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 6, "Break-even win % at " + str.tostring(rr) + "R = " + str.tostring(100.0 / (1 + rr), "#") + "%", text_color = mc, text_size = size.small)
