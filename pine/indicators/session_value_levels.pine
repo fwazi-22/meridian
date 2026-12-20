@@ -13,38 +13,38 @@ indicator("Session Value Levels", "SVL", overlay = true, max_lines_count = 500, 
 
 // ───────────── Inputs ─────────────
 string G1 = "Session"
-string sessMode = input.string("NY RTH (09:30-16:00)", "Session", options = ["NY RTH (09:30-16:00)", "Full day (18:00-17:00 NY)", "London (03:00-09:30 NY)", "Custom"], group = G1)
-string custom   = input.session("0930-1600", "Custom session (New York time)", group = G1)
+string sessMode = input.string("NY RTH (09:30-16:00)", "Session", options = ["NY RTH (09:30-16:00)", "Full day (18:00-17:00 NY)", "London (03:00-09:30 NY)", "Custom"], group = G1, display = display.none)
+string custom   = input.session("0930-1600", "Custom session (New York time)", group = G1, display = display.none)
 
 string G2 = "Volume profile"
-int   rows       = input.int(40, "Profile rows", minval = 10, maxval = 100, group = G2)
-float vaPct      = input.float(70, "Value area %", minval = 50, maxval = 95, group = G2) / 100
-bool  showHist   = input.bool(true, "Show histogram", group = G2)
-int   histKeep   = input.int(2, "Completed histograms to keep", minval = 0, maxval = 8, group = G2)
-float histWidth  = input.float(35, "Histogram width (% of session)", minval = 5, maxval = 100, group = G2)
-int   levelsKeep = input.int(5, "Completed sessions' POC/VAH/VAL to keep", minval = 0, maxval = 30, group = G2)
-bool  showDev    = input.bool(true, "Show developing profile for current session", group = G2)
+int   rows       = input.int(40, "Profile rows", minval = 10, maxval = 100, group = G2, display = display.none)
+float vaPct      = input.float(70, "Value area %", minval = 50, maxval = 95, group = G2, display = display.none) / 100
+bool  showHist   = input.bool(true, "Show histogram", group = G2, display = display.none)
+int   histKeep   = input.int(2, "Completed histograms to keep", minval = 0, maxval = 8, group = G2, display = display.none)
+float histWidth  = input.float(35, "Histogram width (% of session)", minval = 5, maxval = 100, group = G2, display = display.none)
+int   levelsKeep = input.int(5, "Completed sessions' POC/VAH/VAL to keep", minval = 0, maxval = 30, group = G2, display = display.none)
+bool  showDev    = input.bool(true, "Show developing profile for current session", group = G2, display = display.none)
 
 string G3 = "Naked POCs"
-bool   showNaked = input.bool(true, "Track naked POCs", group = G3)
-int    maxNaked  = input.int(10, "Max naked POCs tracked", minval = 1, maxval = 50, group = G3)
-string touchMode = input.string("Cross off (grey dotted)", "When price revisits", options = ["Cross off (grey dotted)", "Delete"], group = G3)
+bool   showNaked = input.bool(true, "Track naked POCs", group = G3, display = display.none)
+int    maxNaked  = input.int(10, "Max naked POCs tracked", minval = 1, maxval = 50, group = G3, display = display.none)
+string touchMode = input.string("Cross off (grey dotted)", "When price revisits", options = ["Cross off (grey dotted)", "Delete"], group = G3, display = display.none)
 
 string G4 = "Anchored session VWAP"
-bool  showVwap = input.bool(true, "Show VWAP", group = G4)
-float m1 = input.float(1.0, "Band 1 (× std dev, 0 = off)", minval = 0, step = 0.25, group = G4)
-float m2 = input.float(2.0, "Band 2 (× std dev, 0 = off)", minval = 0, step = 0.25, group = G4)
-float m3 = input.float(3.0, "Band 3 (× std dev, 0 = off)", minval = 0, step = 0.25, group = G4)
+bool  showVwap = input.bool(true, "Show VWAP", group = G4, display = display.none)
+float m1 = input.float(1.0, "Band 1 (× std dev, 0 = off)", minval = 0, step = 0.25, group = G4, display = display.none)
+float m2 = input.float(2.0, "Band 2 (× std dev, 0 = off)", minval = 0, step = 0.25, group = G4, display = display.none)
+float m3 = input.float(3.0, "Band 3 (× std dev, 0 = off)", minval = 0, step = 0.25, group = G4, display = display.none)
 
 string G5 = "Colours"
-color cPoc   = input.color(color.new(#FFB300, 0), "POC", group = G5)
-color cVa    = input.color(color.new(#42A5F5, 0), "VAH / VAL", group = G5)
-color cHist  = input.color(color.new(#90A4AE, 75), "Histogram", group = G5)
-color cHistV = input.color(color.new(#42A5F5, 65), "Histogram (value area)", group = G5)
-color cNaked = input.color(color.new(#FF5252, 0), "Naked POC", group = G5)
-color cDone  = input.color(color.new(#9E9E9E, 50), "Revisited POC", group = G5)
-color cVwap  = input.color(color.new(#E040FB, 0), "VWAP", group = G5)
-color cBand  = input.color(color.new(#E040FB, 60), "VWAP bands", group = G5)
+color cPoc   = input.color(color.new(#FFB300, 0), "POC", group = G5, display = display.none)
+color cVa    = input.color(color.new(#42A5F5, 0), "VAH / VAL", group = G5, display = display.none)
+color cHist  = input.color(color.new(#90A4AE, 75), "Histogram", group = G5, display = display.none)
+color cHistV = input.color(color.new(#42A5F5, 65), "Histogram (value area)", group = G5, display = display.none)
+color cNaked = input.color(color.new(#FF5252, 0), "Naked POC", group = G5, display = display.none)
+color cDone  = input.color(color.new(#9E9E9E, 50), "Revisited POC", group = G5, display = display.none)
+color cVwap  = input.color(color.new(#E040FB, 0), "VWAP", group = G5, display = display.none)
+color cBand  = input.color(color.new(#E040FB, 60), "VWAP bands", group = G5, display = display.none)
 
 // ───────────── Session detection ─────────────
 string TZ   = "America/New_York"
@@ -219,13 +219,13 @@ if inS
 float vw = showVwap and inS and sv > 0 ? spv / sv : na
 float sd = showVwap and inS and sv > 0 ? math.sqrt(math.max(sp2v / sv - vw * vw, 0)) : na
 
-plot(vw, "Session VWAP", cVwap, 2, plot.style_linebr)
-plot(m1 > 0 ? vw + m1 * sd : na, "+1 band", cBand, 1, plot.style_linebr)
-plot(m1 > 0 ? vw - m1 * sd : na, "-1 band", cBand, 1, plot.style_linebr)
-plot(m2 > 0 ? vw + m2 * sd : na, "+2 band", cBand, 1, plot.style_linebr)
-plot(m2 > 0 ? vw - m2 * sd : na, "-2 band", cBand, 1, plot.style_linebr)
-plot(m3 > 0 ? vw + m3 * sd : na, "+3 band", color.new(cBand, 75), 1, plot.style_linebr)
-plot(m3 > 0 ? vw - m3 * sd : na, "-3 band", color.new(cBand, 75), 1, plot.style_linebr)
+plot(vw, "Session VWAP", cVwap, 2, plot.style_linebr, display = display.pane)
+plot(m1 > 0 ? vw + m1 * sd : na, "+1 band", cBand, 1, plot.style_linebr, display = display.pane)
+plot(m1 > 0 ? vw - m1 * sd : na, "-1 band", cBand, 1, plot.style_linebr, display = display.pane)
+plot(m2 > 0 ? vw + m2 * sd : na, "+2 band", cBand, 1, plot.style_linebr, display = display.pane)
+plot(m2 > 0 ? vw - m2 * sd : na, "-2 band", cBand, 1, plot.style_linebr, display = display.pane)
+plot(m3 > 0 ? vw + m3 * sd : na, "+3 band", color.new(cBand, 75), 1, plot.style_linebr, display = display.pane)
+plot(m3 > 0 ? vw - m3 * sd : na, "-3 band", color.new(cBand, 75), 1, plot.style_linebr, display = display.pane)
 
 // ───────────── Warnings ─────────────
 var table warn = table.new(position.bottom_right, 1, 1)
