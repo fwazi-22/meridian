@@ -1,0 +1,235 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// Session Value Levels — original implementation of standard auction-market tools:
+//   • per-session volume profile (POC, VAH, VAL, optional histogram)
+//   • naked POCs that stay extended until price revisits them, then get crossed off
+//   • VWAP anchored to each session start, with standard-deviation bands
+// Visual aid only. It never places orders.
+//
+// Note: TradingView's free plan can't read tick or lower-timeframe volume, so each bar's volume is
+// spread evenly across the price range of that bar. Use a 1–5 minute chart for a good approximation.
+
+//@version=6
+indicator("Session Value Levels", "SVL", overlay = true, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 200, max_bars_back = 5000)
+
+// ───────────── Inputs ─────────────
+string G1 = "Session"
+string sessMode = input.string("NY RTH (09:30-16:00)", "Session", options = ["NY RTH (09:30-16:00)", "Full day (18:00-17:00 NY)", "London (03:00-09:30 NY)", "Custom"], group = G1)
+string custom   = input.session("0930-1600", "Custom session (New York time)", group = G1)
+
+string G2 = "Volume profile"
+int   rows       = input.int(40, "Profile rows", minval = 10, maxval = 100, group = G2)
+float vaPct      = input.float(70, "Value area %", minval = 50, maxval = 95, group = G2) / 100
+bool  showHist   = input.bool(true, "Show histogram", group = G2)
+int   histKeep   = input.int(2, "Completed histograms to keep", minval = 0, maxval = 8, group = G2)
+float histWidth  = input.float(35, "Histogram width (% of session)", minval = 5, maxval = 100, group = G2)
+int   levelsKeep = input.int(5, "Completed sessions' POC/VAH/VAL to keep", minval = 0, maxval = 30, group = G2)
+bool  showDev    = input.bool(true, "Show developing profile for current session", group = G2)
+
+string G3 = "Naked POCs"
+bool   showNaked = input.bool(true, "Track naked POCs", group = G3)
+int    maxNaked  = input.int(10, "Max naked POCs tracked", minval = 1, maxval = 50, group = G3)
+string touchMode = input.string("Cross off (grey dotted)", "When price revisits", options = ["Cross off (grey dotted)", "Delete"], group = G3)
+
+string G4 = "Anchored session VWAP"
+bool  showVwap = input.bool(true, "Show VWAP", group = G4)
+float m1 = input.float(1.0, "Band 1 (× std dev, 0 = off)", minval = 0, step = 0.25, group = G4)
+float m2 = input.float(2.0, "Band 2 (× std dev, 0 = off)", minval = 0, step = 0.25, group = G4)
+float m3 = input.float(3.0, "Band 3 (× std dev, 0 = off)", minval = 0, step = 0.25, group = G4)
+
+string G5 = "Colours"
+color cPoc   = input.color(color.new(#FFB300, 0), "POC", group = G5)
+color cVa    = input.color(color.new(#42A5F5, 0), "VAH / VAL", group = G5)
+color cHist  = input.color(color.new(#90A4AE, 75), "Histogram", group = G5)
+color cHistV = input.color(color.new(#42A5F5, 65), "Histogram (value area)", group = G5)
+color cNaked = input.color(color.new(#FF5252, 0), "Naked POC", group = G5)
+color cDone  = input.color(color.new(#9E9E9E, 50), "Revisited POC", group = G5)
+color cVwap  = input.color(color.new(#E040FB, 0), "VWAP", group = G5)
+color cBand  = input.color(color.new(#E040FB, 60), "VWAP bands", group = G5)
+
+// ───────────── Session detection ─────────────
+string TZ   = "America/New_York"
+string sess = sessMode == "NY RTH (09:30-16:00)" ? "0930-1600" : sessMode == "Full day (18:00-17:00 NY)" ? "1800-1700" : sessMode == "London (03:00-09:30 NY)" ? "0300-0930" : custom
+bool inS    = not na(time(timeframe.period, sess, TZ))
+bool newS   = inS and not inS[1]
+bool endS   = not inS and inS[1]
+
+// ───────────── Profile maths ─────────────
+// Returns [poc, vah, val, bins, lo, step, pocRow, upRow, dnRow]
+calcProfile(array<float> hs, array<float> ls, array<float> vs) =>
+    float hi   = array.max(hs)
+    float lo   = array.min(ls)
+    float step = math.max((hi - lo) / rows, syminfo.mintick)
+    array<float> bins = array.new_float(rows, 0.0)
+    for i = 0 to array.size(vs) - 1
+        float h = array.get(hs, i)
+        float l = array.get(ls, i)
+        float v = array.get(vs, i)
+        int r0 = math.max(0, math.min(rows - 1, int(math.floor((l - lo) / step))))
+        int r1 = math.max(0, math.min(rows - 1, int(math.floor((h - lo) / step))))
+        if r1 == r0 or h <= l
+            array.set(bins, r0, array.get(bins, r0) + v)
+        else
+            for r = r0 to r1
+                float bl = lo + r * step
+                float ov = math.min(h, bl + step) - math.max(l, bl)
+                if ov > 0
+                    array.set(bins, r, array.get(bins, r) + v * ov / (h - l))
+    int   pocRow = array.indexof(bins, array.max(bins))
+    float total  = array.sum(bins)
+    float acc    = array.get(bins, pocRow)
+    int up = pocRow
+    int dn = pocRow
+    // Standard value-area expansion: add whichever neighbouring row has more volume
+    while acc < total * vaPct and (up < rows - 1 or dn > 0)
+        float vu = up < rows - 1 ? array.get(bins, up + 1) : -1.0
+        float vd = dn > 0 ? array.get(bins, dn - 1) : -1.0
+        if vu >= vd
+            up += 1
+            acc += vu
+        else
+            dn -= 1
+            acc += vd
+    [lo + (pocRow + 0.5) * step, lo + (up + 1) * step, lo + dn * step, bins, lo, step, pocRow, up, dn]
+
+drawHist(array<float> bins, float lo, float step, int upRow, int dnRow, int x0, int sessLen, array<box> store) =>
+    float mx = array.max(bins)
+    int n = 0
+    if mx > 0
+        for r = 0 to array.size(bins) - 1
+            float v = array.get(bins, r)
+            if v > 0
+                int w = math.max(1, int(math.round(sessLen * histWidth / 100 * v / mx)))
+                color c = r >= dnRow and r <= upRow ? cHistV : cHist
+                array.push(store, box.new(x0, lo + (r + 1) * step, x0 + w, lo + r * step, border_color = color.new(color.black, 100), bgcolor = c))
+                n += 1
+    n
+
+// ───────────── State ─────────────
+var array<float> hA = array.new_float()
+var array<float> lA = array.new_float()
+var array<float> vA = array.new_float()
+var int sStart = na
+
+var array<box>  histBoxes  = array.new_box()
+var array<int>  histCounts = array.new_int()
+var array<line> lvlLines   = array.new_line()
+var array<box>  devBoxes   = array.new_box()
+var array<line> devLines   = array.new_line()
+var array<label> devLabels = array.new_label()
+
+var array<float> npP = array.new_float()
+var array<line>  npL = array.new_line()
+var array<label> npB = array.new_label()
+
+// ───────────── Finalise a completed session ─────────────
+if (newS or endS) and array.size(vA) > 0 and not na(sStart)
+    int x1 = bar_index - 1
+    [poc, vah, val, bins, lo, step, pr, ur, dr] = calcProfile(hA, lA, vA)
+    if levelsKeep > 0
+        array.push(lvlLines, line.new(sStart, poc, x1, poc, color = cPoc, width = 2))
+        array.push(lvlLines, line.new(sStart, vah, x1, vah, color = cVa))
+        array.push(lvlLines, line.new(sStart, val, x1, val, color = cVa))
+        while array.size(lvlLines) > levelsKeep * 3
+            line.delete(array.shift(lvlLines))
+    if showHist and histKeep > 0
+        array.push(histCounts, drawHist(bins, lo, step, ur, dr, sStart, x1 - sStart + 1, histBoxes))
+        while array.size(histCounts) > histKeep
+            int k = array.shift(histCounts)
+            if k > 0
+                for j = 1 to k
+                    box.delete(array.shift(histBoxes))
+    if showNaked
+        array.push(npP, poc)
+        array.push(npL, line.new(x1, poc, bar_index, poc, color = cNaked, width = 1, style = line.style_dashed))
+        array.push(npB, label.new(bar_index, poc, "nPOC " + str.tostring(poc, format.mintick), style = label.style_label_left, color = color.new(color.black, 100), textcolor = cNaked, size = size.small))
+        while array.size(npP) > maxNaked
+            array.shift(npP)
+            line.delete(array.shift(npL))
+            label.delete(array.shift(npB))
+    array.clear(hA)
+    array.clear(lA)
+    array.clear(vA)
+
+if newS
+    sStart := bar_index
+if inS
+    array.push(hA, high)
+    array.push(lA, low)
+    array.push(vA, nz(volume))
+
+// ───────────── Naked POC tracking ─────────────
+if showNaked and array.size(npP) > 0
+    for i = array.size(npP) - 1 to 0
+        float p = array.get(npP, i)
+        line  l = array.get(npL, i)
+        label b = array.get(npB, i)
+        if low <= p and high >= p
+            // Revisited: cross it off and stop tracking
+            if touchMode == "Delete"
+                line.delete(l)
+                label.delete(b)
+            else
+                line.set_x2(l, bar_index)
+                line.set_color(l, cDone)
+                line.set_style(l, line.style_dotted)
+                label.delete(b)
+            array.remove(npP, i)
+            array.remove(npL, i)
+            array.remove(npB, i)
+        else
+            line.set_x2(l, bar_index)
+            label.set_x(b, bar_index)
+
+// ───────────── Developing profile (current session) ─────────────
+if barstate.islast
+    for bx in devBoxes
+        box.delete(bx)
+    array.clear(devBoxes)
+    for ln in devLines
+        line.delete(ln)
+    array.clear(devLines)
+    for lb in devLabels
+        label.delete(lb)
+    array.clear(devLabels)
+    if showDev and inS and array.size(vA) > 0 and not na(sStart)
+        [poc, vah, val, bins, lo, step, pr, ur, dr] = calcProfile(hA, lA, vA)
+        int len = math.max(bar_index - sStart + 1, 30)
+        if showHist
+            drawHist(bins, lo, step, ur, dr, sStart, len, devBoxes)
+        array.push(devLines, line.new(sStart, poc, bar_index + 5, poc, color = cPoc, width = 2))
+        array.push(devLines, line.new(sStart, vah, bar_index + 5, vah, color = cVa))
+        array.push(devLines, line.new(sStart, val, bar_index + 5, val, color = cVa))
+        array.push(devLabels, label.new(bar_index + 5, poc, "dPOC", style = label.style_label_left, color = color.new(color.black, 100), textcolor = cPoc, size = size.small))
+        array.push(devLabels, label.new(bar_index + 5, vah, "dVAH", style = label.style_label_left, color = color.new(color.black, 100), textcolor = cVa, size = size.small))
+        array.push(devLabels, label.new(bar_index + 5, val, "dVAL", style = label.style_label_left, color = color.new(color.black, 100), textcolor = cVa, size = size.small))
+
+// ───────────── Anchored session VWAP + std-dev bands ─────────────
+var float sv   = 0.0
+var float spv  = 0.0
+var float sp2v = 0.0
+if newS
+    sv   := 0.0
+    spv  := 0.0
+    sp2v := 0.0
+if inS
+    float vol = nz(volume)
+    sv   += vol
+    spv  += hlc3 * vol
+    sp2v += hlc3 * hlc3 * vol
+float vw = showVwap and inS and sv > 0 ? spv / sv : na
+float sd = showVwap and inS and sv > 0 ? math.sqrt(math.max(sp2v / sv - vw * vw, 0)) : na
+
+plot(vw, "Session VWAP", cVwap, 2, plot.style_linebr)
+plot(m1 > 0 ? vw + m1 * sd : na, "+1 band", cBand, 1, plot.style_linebr)
+plot(m1 > 0 ? vw - m1 * sd : na, "-1 band", cBand, 1, plot.style_linebr)
+plot(m2 > 0 ? vw + m2 * sd : na, "+2 band", cBand, 1, plot.style_linebr)
+plot(m2 > 0 ? vw - m2 * sd : na, "-2 band", cBand, 1, plot.style_linebr)
+plot(m3 > 0 ? vw + m3 * sd : na, "+3 band", color.new(cBand, 75), 1, plot.style_linebr)
+plot(m3 > 0 ? vw - m3 * sd : na, "-3 band", color.new(cBand, 75), 1, plot.style_linebr)
+
+// ───────────── Warnings ─────────────
+var table warn = table.new(position.bottom_right, 1, 1)
+if barstate.islast
+    string msg = not timeframe.isintraday ? "SVL: use an intraday chart (1–5m best)" : na(volume) ? "SVL: this symbol has no volume data" : ""
+    if msg != ""
+        table.cell(warn, 0, 0, msg, text_color = color.white, bgcolor = color.new(color.red, 20), text_size = size.small)
