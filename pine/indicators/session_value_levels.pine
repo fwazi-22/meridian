@@ -13,7 +13,7 @@ indicator("Session Value Levels", "SVL", overlay = true, max_lines_count = 500, 
 
 // ───────────── Inputs ─────────────
 string G1 = "Session"
-string sessMode = input.string("NY RTH (09:30-16:00)", "Session", options = ["NY RTH (09:30-16:00)", "Full day (18:00-17:00 NY)", "London (03:00-09:30 NY)", "Custom"], group = G1, display = display.none)
+string sessMode = input.string("London (03:00-09:30 NY)", "Session", options = ["NY RTH (09:30-16:00)", "Full day (18:00-17:00 NY)", "London (03:00-09:30 NY)", "Custom"], group = G1, display = display.none)
 string custom   = input.session("0930-1600", "Custom session (New York time)", group = G1, display = display.none)
 
 string G2 = "Volume profile"
